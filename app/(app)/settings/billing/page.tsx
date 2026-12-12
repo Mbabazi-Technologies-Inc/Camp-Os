@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/Badge";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import type { SubscriptionStatus } from "@/lib/supabase/database.types";
 import { brand } from "@/lib/brand";
+import { PLAN_PRICES, annualSavingPercent, availableIntervals } from "@/lib/billing";
 
 export const metadata: Metadata = { title: "Billing" };
 
@@ -30,7 +31,10 @@ export default async function BillingPage({
   const { supabase, campId, role } = await requireCamp();
 
   const header = (
-    <PageHeader title="Billing" description={`Your ${brand.name} plan: CA$79/month per camp.`} />
+    <PageHeader
+      title="Billing"
+      description={`${brand.name} costs ${PLAN_PRICES.month.label} per camp, or ${PLAN_PRICES.year.label} paid yearly.`}
+    />
   );
   const back = (
     <p className="mt-4 text-sm">
@@ -73,6 +77,8 @@ export default async function BillingPage({
 
   const status = STATUS_LABELS[billing.status];
   const canSubscribe = billing.status !== "active" && !billing.hasSubscription;
+  const intervals = availableIntervals();
+  const saving = annualSavingPercent();
 
   return (
     <div>
@@ -107,11 +113,20 @@ export default async function BillingPage({
         )}
 
         <div className="mt-4 flex flex-wrap gap-3">
-          {canSubscribe && (
-            <form action={startCheckout}>
-              <SubmitButton pendingText="Opening checkout...">Subscribe</SubmitButton>
-            </form>
-          )}
+          {canSubscribe &&
+            intervals.map((interval) => (
+              <form key={interval} action={startCheckout}>
+                <input type="hidden" name="interval" value={interval} />
+                <SubmitButton
+                  pendingText="Opening checkout..."
+                  variant={interval === "year" ? "primary" : intervals.length > 1 ? "secondary" : "primary"}
+                >
+                  {interval === "year"
+                    ? `Subscribe yearly (${PLAN_PRICES.year.label}${saving > 0 ? `, save ${saving}%` : ""})`
+                    : `Subscribe monthly (${PLAN_PRICES.month.label})`}
+                </SubmitButton>
+              </form>
+            ))}
           {billing.hasCustomer && (
             <form action={openBillingPortal}>
               <SubmitButton pendingText="Opening..." variant="secondary">

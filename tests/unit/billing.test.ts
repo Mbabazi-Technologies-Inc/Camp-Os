@@ -52,3 +52,42 @@ test("Stripe statuses collapse into the four CampFlow statuses", () => {
   assert.equal(mapStripeStatus("canceled"), "canceled");
   assert.equal(mapStripeStatus("incomplete_expired"), "canceled");
 });
+
+// Plan choice at checkout: monthly always, yearly once its Stripe price is set.
+import {
+  PLAN_PRICES,
+  annualSavingPercent,
+  availableIntervals,
+  parseInterval,
+  priceIdFor,
+} from "../../lib/billing";
+
+test("monthly is the only plan until an annual price is configured", () => {
+  const env = { STRIPE_PRICE_ID: "price_month" };
+  assert.deepEqual(availableIntervals(env), ["month"]);
+  assert.equal(priceIdFor("month", env), "price_month");
+  assert.equal(priceIdFor("year", env), null);
+});
+
+test("an annual price adds the yearly plan", () => {
+  const env = { STRIPE_PRICE_ID: "price_month", STRIPE_PRICE_ID_ANNUAL: " price_year " };
+  assert.deepEqual(availableIntervals(env), ["month", "year"]);
+  assert.equal(priceIdFor("year", env), "price_year");
+});
+
+test("a blank annual price is treated as not configured", () => {
+  assert.deepEqual(availableIntervals({ STRIPE_PRICE_ID: "price_month", STRIPE_PRICE_ID_ANNUAL: "  " }), ["month"]);
+});
+
+test("form values other than 'year' mean monthly", () => {
+  assert.equal(parseInterval("year"), "year");
+  assert.equal(parseInterval("month"), "month");
+  assert.equal(parseInterval(null), "month");
+  assert.equal(parseInterval("lifetime"), "month");
+});
+
+test("annual saving is computed against twelve monthly payments", () => {
+  assert.equal(annualSavingPercent({ month: { amount: 99, label: "" }, year: { amount: 990, label: "" } }), 17);
+  assert.equal(annualSavingPercent({ month: { amount: 79, label: "" }, year: { amount: 948, label: "" } }), 0);
+  assert.ok(PLAN_PRICES.year.amount < PLAN_PRICES.month.amount * 12, "yearly must cost less than 12 months");
+});
