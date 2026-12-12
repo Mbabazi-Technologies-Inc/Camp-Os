@@ -6,6 +6,7 @@ import { requireCamp } from "@/lib/auth";
 import { isStripeConfigured } from "@/lib/env";
 import { getStripe } from "@/lib/stripe/client";
 import { brand } from "@/lib/brand";
+import { parseInterval, priceIdFor } from "@/lib/billing";
 
 // Billing actions deliberately use requireCamp, not requireWritableCamp: a
 // read-only camp must still be able to subscribe.
@@ -33,8 +34,11 @@ async function requireDirectorBilling() {
   return { ...ctx, camp };
 }
 
-export async function startCheckout() {
+export async function startCheckout(formData: FormData) {
   const { campId, userEmail, camp } = await requireDirectorBilling();
+  const interval = parseInterval(formData.get("interval"));
+  const price = priceIdFor(interval);
+  if (!price) fail("That plan isn't available yet.");
   // One subscription per camp: an existing one is changed in the portal.
   if (camp?.stripe_subscription_id && camp.subscription_status !== "canceled") {
     fail("This camp already has a subscription. Use Manage billing to change it.");
@@ -51,12 +55,14 @@ export async function startCheckout() {
   try {
     const session = await getStripe().checkout.sessions.create({
       mode: "subscription",
-      line_items: [{ price: process.env.STRIPE_PRICE_ID!, quantity: 1 }],
+      line_items: [{ price, quantity: 1 }],
+      // Founding-camp discounts are Stripe promotion codes (see README, Billing).
+      allow_promotion_codes: true,
       client_reference_id: campId,
       metadata: { camp_id: campId },
       subscription_data: {
         description: `${brand.name} subscription`,
-        metadata: { camp_id: campId },
+        metadata: { camp_id: campId, interval },
         ...(keepTrial ? { trial_end: trialEnd } : {}),
       },
       ...(camp?.stripe_customer_id

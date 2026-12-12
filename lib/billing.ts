@@ -5,6 +5,43 @@ import type { SubscriptionStatus } from "./supabase/database.types";
 
 export const TRIAL_DAYS = 30;
 
+export type BillingInterval = "month" | "year";
+
+/**
+ * The prices shown in the app, in Canadian dollars. They must match the Stripe
+ * prices in STRIPE_PRICE_ID (monthly) and STRIPE_PRICE_ID_ANNUAL (yearly).
+ * Pricing is the founder's decision: change it here and in Stripe together.
+ */
+export const PLAN_PRICES: Record<BillingInterval, { amount: number; label: string }> = {
+  month: { amount: 79, label: "CA$79/month" },
+  year: { amount: 790, label: "CA$790/year" },
+};
+
+type PriceEnv = { STRIPE_PRICE_ID?: string; STRIPE_PRICE_ID_ANNUAL?: string; [key: string]: string | undefined };
+
+/** The Stripe price id for an interval, or null when that plan isn't set up. */
+export function priceIdFor(interval: BillingInterval, env: PriceEnv = process.env): string | null {
+  const id = interval === "year" ? env.STRIPE_PRICE_ID_ANNUAL : env.STRIPE_PRICE_ID;
+  return id && id.trim() ? id.trim() : null;
+}
+
+/** Plans a camp can choose at checkout: monthly always, annual once its price is set. */
+export function availableIntervals(env: PriceEnv = process.env): BillingInterval[] {
+  return (["month", "year"] as const).filter((i) => priceIdFor(i, env) !== null);
+}
+
+/** Reads the plan from a form value; anything unexpected means monthly. */
+export function parseInterval(value: unknown): BillingInterval {
+  return value === "year" ? "year" : "month";
+}
+
+/** Whole-percent saving of the annual plan against twelve monthly payments. */
+export function annualSavingPercent(prices = PLAN_PRICES): number {
+  const twelveMonths = prices.month.amount * 12;
+  if (twelveMonths <= 0) return 0;
+  return Math.round(((twelveMonths - prices.year.amount) / twelveMonths) * 100);
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface CampBillingFields {

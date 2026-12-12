@@ -124,13 +124,20 @@ real App Store / Play Store app with `eas build`.
 
 ## Billing (Stripe)
 
-One plan: CA$79/month per camp, with a 30-day free trial that needs no card. Without
+One plan, billed monthly or yearly (amounts in `PLAN_PRICES` in `lib/billing.ts`), with a
+30-day free trial that needs no card. Without
 Stripe keys, `/settings/billing` says "Billing not configured" and nothing is limited.
 To turn it on:
 
 1. In Stripe, create a product with a recurring CA$79/month price and copy its
    `price_...` id into `STRIPE_PRICE_ID`. To change the price later, create a new price
    and update this env var.
+   For yearly billing, add a recurring yearly price to the same product and put its id in
+   `STRIPE_PRICE_ID_ANNUAL`; the billing page then offers both. Keep `PLAN_PRICES` in
+   `lib/billing.ts` in step with the Stripe prices.
+   For a founding-camp rate, create a coupon (for example an amount off, duration "once",
+   max redemptions 10, applies to the yearly price) and a promotion code for it. Checkout
+   accepts promotion codes.
 2. Add a webhook endpoint at `<your-app-url>/api/stripe/webhook` for
    `checkout.session.completed`, `customer.subscription.updated` and
    `customer.subscription.deleted`; put its signing secret in `STRIPE_WEBHOOK_SECRET`.
