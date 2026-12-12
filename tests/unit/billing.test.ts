@@ -59,6 +59,7 @@ import {
   annualSavingPercent,
   availableIntervals,
   parseInterval,
+  planSummary,
   priceIdFor,
 } from "../../lib/billing";
 
@@ -90,4 +91,10 @@ test("annual saving is computed against twelve monthly payments", () => {
   assert.equal(annualSavingPercent({ month: { amount: 99, label: "" }, year: { amount: 990, label: "" } }), 17);
   assert.equal(annualSavingPercent({ month: { amount: 79, label: "" }, year: { amount: 948, label: "" } }), 0);
   assert.ok(PLAN_PRICES.year.amount < PLAN_PRICES.month.amount * 12, "yearly must cost less than 12 months");
+});
+
+test("the price line mentions yearly only when the yearly plan is configured", () => {
+  assert.equal(planSummary(["month"]), PLAN_PRICES.month.label);
+  assert.ok(!planSummary(["month"]).includes(PLAN_PRICES.year.label));
+  assert.ok(planSummary(["month", "year"]).includes(PLAN_PRICES.year.label));
 });
