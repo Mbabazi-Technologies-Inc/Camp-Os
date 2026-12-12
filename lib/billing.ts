@@ -35,6 +35,16 @@ export function parseInterval(value: unknown): BillingInterval {
   return value === "year" ? "year" : "month";
 }
 
+/**
+ * The price line shown to directors. Mentions the yearly price only when the
+ * yearly plan can actually be bought (its Stripe price is configured).
+ */
+export function planSummary(intervals: BillingInterval[], prices = PLAN_PRICES): string {
+  return intervals.includes("year")
+    ? `${prices.month.label}, or ${prices.year.label} paid yearly,`
+    : prices.month.label;
+}
+
 /** Whole-percent saving of the annual plan against twelve monthly payments. */
 export function annualSavingPercent(prices = PLAN_PRICES): number {
   const twelveMonths = prices.month.amount * 12;
