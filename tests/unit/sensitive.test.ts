@@ -142,6 +142,9 @@ test("a topic-label subject doesn't turn a policy question into tier 1", () => {
   assert.deepEqual(scan.policyTopics, ["medical"]);
   assert.ok(scanEmail({ subject: "Ava's EpiPen", body: "How is it stored?" }).sensitive);
   assert.ok(scanEmail({ subject: "Cetirizine 10mg", body: "Is this okay?" }).sensitive);
+  assert.ok(scanEmail({ subject: "Allergies: peanuts (anaphylaxis)", body: "Please update the form." }).sensitive);
+  assert.ok(scanEmail({ subject: "Severe peanut allergy", body: "Please update the form." }).sensitive);
+  assert.equal(scanEmail({ subject: "Re: Allergy policy question", body: "Is the kitchen nut-free?" }).sensitive, false);
 });
 
 test("subject and director instructions are scanned too", () => {

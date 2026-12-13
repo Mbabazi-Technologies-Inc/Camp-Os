@@ -269,22 +269,41 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
 const DOSAGE_PATTERN =
   /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half)\s?(mg|mcg|µg|ml|mL|cc|units?|iu|puffs?|tablets?|pills?|capsules?)\b/i;
 
+const TOPIC_WORDS =
+  /\b(policy|policies|question|questions|query|inquiry|enquiry|storage|form|forms|info|information|procedure|procedures|rules|guidelines|handling|process|plan|plans|update)\b/i;
+
+/**
+ * A subject that only names a topic ("Medication storage", "Allergy policy
+ * question"): at most four words, no ":" or ";" carrying a value, and a topic
+ * word. Anything else in the subject is checked like the body.
+ */
+function isTopicLabel(subject: string): boolean {
+  const trimmed = subject.trim().replace(/^(re|fwd?):\s*/i, "");
+  if (/[:;]/.test(trimmed)) return false;
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  return words.length <= 4 && TOPIC_WORDS.test(trimmed);
+}
+
 /** Scan an email's parts. Body-like parts can be any number of strings. */
 export function scanForSensitiveContent(...parts: (string | null | undefined)[]): SensitiveScan {
   return scanEmail({ body: parts.filter(Boolean).join("\n") });
 }
 
 /**
- * Scan an email. The subject counts for names, pronouns, card numbers and
- * doses, but not as a statement: a subject is usually a topic label
- * ("Medication storage") rather than a disclosure.
+ * Scan an email. A subject that only names a topic ("Medication storage")
+ * isn't read as a disclosure; any other subject is checked like the body.
  */
 export function scanEmail(input: {
   subject?: string | null;
   body?: string | null;
   instructions?: string | null;
 }): SensitiveScan {
-  const statementText = normalizeQuotes([input.body, input.instructions].filter(Boolean).join("\n"));
+  const subject = input.subject ? normalizeQuotes(input.subject) : null;
+  const statementText = normalizeQuotes(
+    [subject && !isTopicLabel(subject) ? subject : null, input.body, input.instructions]
+      .filter(Boolean)
+      .join("\n")
+  );
   const text = normalizeQuotes([input.subject, input.body, input.instructions].filter(Boolean).join("\n"));
   const personal = isPersonal(text);
   const kinds: SensitiveKind[] = [];
