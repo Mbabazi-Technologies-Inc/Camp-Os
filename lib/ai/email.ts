@@ -5,7 +5,7 @@ import { analyzeOffline, gradeUrgency } from "./offline";
 import {
   SENSITIVE_HOLDING_DRAFT,
   categoryForSensitive,
-  scanForSensitiveContent,
+  scanEmail,
   sensitiveSummary,
   type SensitiveKind,
 } from "./sensitive";
@@ -113,11 +113,11 @@ export async function analyzeAndDraftEmail(input: {
   // Sensitive-content guard, tier 1: a family's own medical, payment and
   // incident details never go to the model. The director handles these
   // personally. General policy questions (tier 2) are drafted as usual.
-  const scan = scanForSensitiveContent(
-    input.subject,
-    input.originalEmail,
-    input.instructions
-  );
+  const scan = scanEmail({
+    subject: input.subject,
+    body: input.originalEmail,
+    instructions: input.instructions,
+  });
   if (scan.sensitive) {
     return sensitiveAnalysis(
       input.senderName ?? null,

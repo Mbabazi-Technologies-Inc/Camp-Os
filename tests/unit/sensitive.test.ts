@@ -4,6 +4,7 @@ import {
   SENSITIVE_HOLDING_DRAFT,
   SENSITIVE_LABEL,
   isPersonal,
+  scanEmail,
   passesLuhn,
   scanForSensitiveContent,
 } from "../../lib/ai/sensitive";
@@ -104,6 +105,9 @@ test("a policy question turns tier 1 once it names a child", () => {
     "We both have asthma and need inhalers.",
     "Allergies: peanuts (anaphylaxis). Medication: cetirizine 10mg daily.",
     "Severe peanut allergy, carries an EpiPen.",
+    "Allergies: peanuts (anaphylaxis), medication: cetirizine 10mg daily; is this okay?",
+    "Medication: cetirizine 10mg daily, please ask the nurse to store it.",
+    "Two puffs of salbutamol before swimming, is that allowed?",
     "We have two campers with severe peanut allergies: Alex and Sam.",
     "My diabetes requires insulin twice daily.",
     "My anxiety has been getting worse.",
@@ -130,6 +134,14 @@ test("isPersonal ignores capitalised words that are not names", () => {
   assert.equal(isPersonal("How is medication handled? Is Camp nut-free? What is the Nurse schedule?"), false);
   assert.equal(isPersonal("Sam has a cold."), true);
   assert.equal(isPersonal("Why was Leo upset?"), true);
+});
+
+test("a topic-label subject doesn't turn a policy question into tier 1", () => {
+  const scan = scanEmail({ subject: "Medication storage", body: "How is medication handled at camp?" });
+  assert.equal(scan.sensitive, false);
+  assert.deepEqual(scan.policyTopics, ["medical"]);
+  assert.ok(scanEmail({ subject: "Ava's EpiPen", body: "How is it stored?" }).sensitive);
+  assert.ok(scanEmail({ subject: "Cetirizine 10mg", body: "Is this okay?" }).sensitive);
 });
 
 test("subject and director instructions are scanned too", () => {
