@@ -1,0 +1,156 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  SENSITIVE_HOLDING_DRAFT,
+  SENSITIVE_LABEL,
+  isPersonal,
+  passesLuhn,
+  scanForSensitiveContent,
+} from "../../lib/ai/sensitive";
+import { analyzeAndDraftEmail } from "../../lib/ai/email";
+
+test("a child's own medical details are tier 1", () => {
+  for (const text of [
+    "Sam has a severe peanut allergy and carries an EpiPen.",
+    "Please make sure Ava takes her medication at lunch.",
+    "He was diagnosed with epilepsy last spring.",
+    "Maya's inhaler is in the front pocket of her bag.",
+    "Jordan injured his wrist at soccer on Saturday.",
+  ]) {
+    assert.deepEqual(scanForSensitiveContent(text).kinds, ["medical"], text);
+  }
+});
+
+test("payment details are flagged", () => {
+  assert.ok(passesLuhn("4111111111111111"));
+  assert.ok(!passesLuhn("4111111111111112"));
+  for (const text of [
+    "You can charge my card 4111 1111 1111 1111, exp 04/28.",
+    "My bank account number is 1234567 and the transit number is 00123.",
+    "Here's the card number and CVV for the deposit.",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).kinds.includes("payment"), text);
+  }
+});
+
+test("specific incidents are tier 1", () => {
+  for (const text of [
+    "I heard there was an incident in Cabin 4 last night.",
+    "My son says he was bullied by two older campers.",
+    "Why was Leo sent home early?",
+    "There was a fight in the dining hall last night.",
+    "Were the police called?",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).kinds.includes("incident"), text);
+  }
+});
+
+test("everyday questions are not flagged", () => {
+  for (const text of [
+    "Hi, I need to pick up Sam at 1pm on Friday for a dentist appointment. Who do I check out with?",
+    "What time does the bus leave on Sunday, and what should she pack?",
+    "Can I get a receipt for last week's payment? Order 20261112.",
+    "Is there a sibling discount for the August session?",
+  ]) {
+    assert.equal(scanForSensitiveContent(text).sensitive, false, text);
+  }
+});
+
+test("general policy questions are tier 2: drafted normally, topic noted", () => {
+  for (const [text, kind] of [
+    ["How is medication handled at camp?", "medical"],
+    ["Do campers need to bring their EpiPen?", "medical"],
+    ["Is the kitchen nut-free, or how do you manage allergies?", "medical"],
+    ["Is there a nurse on site for injuries?", "medical"],
+    ["What is your bullying policy?", "incident"],
+    ["How do you handle discipline at camp?", "incident"],
+  ] as const) {
+    const scan = scanForSensitiveContent(text);
+    assert.equal(scan.sensitive, false, text);
+    assert.deepEqual(scan.kinds, [], text);
+    assert.deepEqual(scan.policyTopics, [kind], text);
+  }
+});
+
+test("a policy question turns tier 1 once it names a child", () => {
+  for (const text of [
+    "My daughter has a peanut allergy. Is the kitchen nut-free?",
+    "Can my son keep his inhaler in the cabin?",
+    "Ava's medication: how is it handled?",
+    "I have diabetes and will be at family camp. Can I keep insulin in the fridge?",
+    "Quick question about the EpiPen policy, our youngest boy carries one.",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).sensitive, text);
+  }
+});
+
+test("payment numbers are tier 1 even in a general-sounding email", () => {
+  const scan = scanForSensitiveContent("How do refunds work? Card 4111 1111 1111 1111 if needed.");
+  assert.ok(scan.sensitive);
+  assert.deepEqual(scan.kinds, ["payment"]);
+});
+
+test("isPersonal ignores capitalised words that are not names", () => {
+  assert.equal(isPersonal("How is medication handled? Is Camp nut-free? What is the Nurse schedule?"), false);
+  assert.equal(isPersonal("Sam has a cold."), true);
+  assert.equal(isPersonal("Why was Leo upset?"), true);
+});
+
+test("subject and director instructions are scanned too", () => {
+  assert.ok(scanForSensitiveContent("Allergy form for my son", "See attached.").sensitive);
+  assert.ok(scanForSensitiveContent(null, "Quick question", "Mention her medication").sensitive);
+});
+
+test("a sensitive email never reaches the model, even with an API key set", async () => {
+  const previous = process.env.OPENAI_API_KEY;
+  // A key that would fail if the OpenAI client were ever called.
+  process.env.OPENAI_API_KEY = "sk-test-guard-should-prevent-this-call";
+  try {
+    const analysis = await analyzeAndDraftEmail({
+      originalEmail: "Sam has a nut allergy and needs his EpiPen with him on the hike.",
+      senderName: "Jordan Parker",
+      subject: "Hike on Thursday",
+      knowledgeBase: [],
+    });
+    assert.deepEqual(analysis.sensitive, ["medical"]);
+    assert.equal(analysis.category, "medical");
+    assert.equal(analysis.urgency, "high");
+    assert.ok(analysis.summary.startsWith(SENSITIVE_LABEL));
+    assert.equal(analysis.draft, SENSITIVE_HOLDING_DRAFT);
+    assert.ok(!analysis.draft.toLowerCase().includes("allergy"));
+    assert.match(analysis.suggested_task?.title ?? "", /Jordan Parker/);
+  } finally {
+    if (previous === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previous;
+  }
+});
+
+test("ordinary emails still get a normal draft in demo mode", async () => {
+  const previous = process.env.OPENAI_API_KEY;
+  delete process.env.OPENAI_API_KEY;
+  try {
+    const analysis = await analyzeAndDraftEmail({
+      originalEmail: "What time does the bus leave on Sunday?",
+      knowledgeBase: [],
+    });
+    assert.equal(analysis.sensitive, undefined);
+    assert.notEqual(analysis.draft, SENSITIVE_HOLDING_DRAFT);
+  } finally {
+    if (previous !== undefined) process.env.OPENAI_API_KEY = previous;
+  }
+});
+
+test("a tier-2 policy question still gets a normal draft", async () => {
+  const previous = process.env.OPENAI_API_KEY;
+  delete process.env.OPENAI_API_KEY;
+  try {
+    const analysis = await analyzeAndDraftEmail({
+      originalEmail: "Do campers need to bring their EpiPen?",
+      knowledgeBase: [],
+    });
+    assert.equal(analysis.sensitive, undefined);
+    assert.notEqual(analysis.draft, SENSITIVE_HOLDING_DRAFT);
+  } finally {
+    if (previous !== undefined) process.env.OPENAI_API_KEY = previous;
+  }
+});

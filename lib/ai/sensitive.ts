@@ -1,0 +1,214 @@
+// Sensitive-content guard for inbound email.
+//
+// Camp AI guidance (e.g. UltraCamp's "AI makes drafts. Humans press send.")
+// says a family's medical, payment and incident/discipline details must never
+// go into AI tools. Before an email reaches the model we scan it locally.
+//
+// Two tiers:
+//   Tier 1, "Sensitive: handle personally": the email carries a specific
+//     person's own details (a child's allergy, a card number, what happened to
+//     a named camper last night). No model draft is written and the email is
+//     not sent to OpenAI.
+//   Tier 2, normal drafting: general policy questions that the camp's own
+//     handbook answers ("How is medication handled?", "Do campers need an
+//     EpiPen?"). Camps publish these answers, so refusing to draft them would
+//     remove most of the pre-season time saving.
+//
+// Payment numbers are always tier 1. For medical and incident topics, the
+// email is tier 1 when it also points at a particular person or event: "my
+// son", he/she/his/her, a first name next to a verb ("Sam has", "was Leo"),
+// "I have", or a time reference ("last night", "on Saturday"). A few incident
+// words (police, abuse, sent home, ...) are always tier 1. When in doubt the
+// scan errs towards tier 1: a false positive costs one hand-written reply, a
+// false negative sends a child's details to a third party.
+
+import type { EmailCategory } from "@/lib/supabase/database.types";
+
+export type SensitiveKind = "medical" | "payment" | "incident";
+
+export interface SensitiveScan {
+  /** Tier 1: keep away from the model; the director replies personally. */
+  sensitive: boolean;
+  kinds: SensitiveKind[];
+  /**
+   * Sensitive topics mentioned only as a general policy question (tier 2).
+   * These are drafted normally from the knowledge base.
+   */
+  policyTopics: SensitiveKind[];
+}
+
+export const SENSITIVE_LABEL = "Sensitive: handle personally";
+
+const MEDICAL_PATTERNS: RegExp[] = [
+  /\ballerg(y|ies|ic)\b/i,
+  /\banaphyla(xis|ctic)\b/i,
+  /\bepi-?pens?\b/i,
+  /\binhalers?\b/i,
+  /\binsulin\b/i,
+  /\bdiabet(es|ic)\b/i,
+  /\bmedications?\b/i,
+  /\bmedicines?\b/i,
+  /\bprescri(ption|ptions|bed)\b/i,
+  /\bdiagnos(is|ed|es)\b/i,
+  /\bseizures?\b/i,
+  /\bepilep(sy|tic)\b/i,
+  /\binjur(y|ies|ed)\b/i,
+  /\bconcussion\b/i,
+  /\bmental health\b/i,
+  /\btherap(y|ist)\b/i,
+];
+
+const INCIDENT_PATTERNS: RegExp[] = [
+  /\bincidents?\b/i,
+  /\bdisciplin(e|ed|ary)\b/i,
+  /\bbull(y|ied|ying)\b/i,
+  /\bfight(s|ing)?\b/i,
+];
+
+/** Incident words that describe a specific event even without a name. */
+const ALWAYS_PERSONAL_INCIDENT_PATTERNS: RegExp[] = [
+  /\bsuspended\b/i,
+  /\bexpelled\b/i,
+  /\bassault(ed)?\b/i,
+  /\babuse(d)?\b/i,
+  /\bharass(ed|ment)\b/i,
+  /\bpolice\b/i,
+  /\bsent home\b/i,
+];
+
+const FAMILY_NOUNS =
+  "son|sons|daughter|daughters|child|children|kid|kids|boy|boys|girl|girls|twins|camper|campers|grandson|granddaughter|niece|nephew|stepson|stepdaughter";
+
+/** Signs the email is about a particular person rather than camp policy. */
+const PERSONAL_PATTERNS: RegExp[] = [
+  new RegExp(`\\b(my|our)\\s+(\\w+\\s+)?(${FAMILY_NOUNS})\\b`, "i"),
+  /\b(he|she|him|his|her|hers|himself|herself)\b/i,
+  /\bI\s+(have|had|am|was|take|took|need|use|got)\b/,
+  /\bI'm\b/,
+  /\bmy\s+(allerg|medic|inhaler|epi|insulin|diagnos|condition|prescription|doctor|therap)/i,
+];
+
+/** A specific moment, which makes a medical or incident mention an event. */
+const EVENT_TIME_PATTERNS: RegExp[] = [
+  /\b(yesterday|last night|this morning|this afternoon|tonight|earlier today)\b/i,
+  /\b(last|this)\s+(week|weekend|session)\b/i,
+  /\bon\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i,
+];
+
+/** Capitalised words that are not first names. */
+const NOT_NAMES = new Set(
+  (
+    "a an the this that these those there here it its i we you your our my they them their " +
+    "he she his her what when where why who whom which how is are was were do does did can could " +
+    "will would should shall may might must has have had if and or but so also please thanks " +
+    "thank hi hello hey dear yes no ok okay just any all every each some camp campers camper " +
+    "staff counsellor counselor counsellors counselors director office parents parent family " +
+    "families everyone someone anyone nobody kids children cabin session summer week weekend " +
+    "monday tuesday wednesday thursday friday saturday sunday january february march april june " +
+    "july august september october november december epipen epipens tylenol advil benadryl " +
+    "nurse health"
+  ).split(" ")
+);
+
+const NAME_THEN_VERB =
+  /\b([A-Z][a-z]{1,20})(?:'s\b|\s+(?:has|had|is|was|needs|needed|takes|took|carries|got|gets|will|can't|cannot|isn't|wasn't|says|said|uses|felt|feels|fell|hurt|broke)\b)/g;
+const VERB_THEN_NAME = /\b(?:was|is|did|does|has|had|get|got)\s+([A-Z][a-z]{1,20})\b/g;
+
+function mentionsFirstName(text: string): boolean {
+  for (const re of [NAME_THEN_VERB, VERB_THEN_NAME]) {
+    for (const match of text.matchAll(re)) {
+      if (!NOT_NAMES.has(match[1].toLowerCase())) return true;
+    }
+  }
+  return false;
+}
+
+/** True when the text points at a particular person or event. */
+export function isPersonal(text: string): boolean {
+  return (
+    PERSONAL_PATTERNS.some((re) => re.test(text)) ||
+    EVENT_TIME_PATTERNS.some((re) => re.test(text)) ||
+    mentionsFirstName(text)
+  );
+}
+
+const BANKING_PATTERNS: RegExp[] = [
+  /\b(bank|chequing|checking|savings)\s+account\s+(number|no\.?|#)/i,
+  /\baccount\s+(number|no\.?|#)\s*[:\-]?\s*\d{5,}/i,
+  /\b(transit|routing|institution)\s+(number|no\.?|#)/i,
+  /\biban\b/i,
+  /\bswift\s+code\b/i,
+  /\b(cvv|cvc|security code)\b/i,
+  /\bcard\s+(number|no\.?|#)\b/i,
+];
+
+/** True when a 13-19 digit string passes the Luhn check used by payment cards. */
+export function passesLuhn(digits: string): boolean {
+  if (!/^\d{13,19}$/.test(digits)) return false;
+  let sum = 0;
+  let double = false;
+  for (let i = digits.length - 1; i >= 0; i--) {
+    let d = digits.charCodeAt(i) - 48;
+    if (double) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+    double = !double;
+  }
+  return sum % 10 === 0;
+}
+
+function containsCardNumber(text: string): boolean {
+  // Runs of digits that may be split by spaces or dashes, e.g. 4111 1111 1111 1111.
+  const candidates = text.match(/\b\d(?:[ -]?\d){12,18}\b/g) ?? [];
+  return candidates.some((c) => passesLuhn(c.replace(/[ -]/g, "")));
+}
+
+export function scanForSensitiveContent(...parts: (string | null | undefined)[]): SensitiveScan {
+  const text = parts.filter(Boolean).join("\n");
+  const personal = isPersonal(text);
+  const kinds: SensitiveKind[] = [];
+  const policyTopics: SensitiveKind[] = [];
+  const add = (kind: SensitiveKind, tierOne: boolean) => (tierOne ? kinds : policyTopics).push(kind);
+
+  if (MEDICAL_PATTERNS.some((re) => re.test(text))) add("medical", personal);
+  // Card and bank numbers are someone's own details by definition.
+  if (containsCardNumber(text) || BANKING_PATTERNS.some((re) => re.test(text))) add("payment", true);
+  if (ALWAYS_PERSONAL_INCIDENT_PATTERNS.some((re) => re.test(text))) add("incident", true);
+  else if (INCIDENT_PATTERNS.some((re) => re.test(text))) add("incident", personal);
+
+  return { sensitive: kinds.length > 0, kinds, policyTopics };
+}
+
+const KIND_TO_CATEGORY: Record<SensitiveKind, EmailCategory> = {
+  medical: "medical",
+  payment: "billing",
+  incident: "behavior",
+};
+
+const KIND_WORDS: Record<SensitiveKind, string> = {
+  medical: "medical",
+  payment: "payment",
+  incident: "incident or discipline",
+};
+
+/** Category for a sensitive email: the first kind found wins. */
+export function categoryForSensitive(kinds: SensitiveKind[]): EmailCategory {
+  return kinds.length > 0 ? KIND_TO_CATEGORY[kinds[0]] : "other";
+}
+
+export function sensitiveSummary(kinds: SensitiveKind[]): string {
+  const words = kinds.map((k) => KIND_WORDS[k]).join(", ");
+  return `${SENSITIVE_LABEL} (contains ${words} details). Not sent to the AI.`;
+}
+
+/**
+ * A fixed holding note the director can edit. It is written by code, not the
+ * model, and repeats nothing from the parent's email.
+ */
+export const SENSITIVE_HOLDING_DRAFT = `Hello,
+
+Thank you for your message. The camp director has received it and will follow up with you personally.
+
+The Camp Office`;
