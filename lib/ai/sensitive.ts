@@ -95,6 +95,8 @@ const PERSONAL_PATTERNS: RegExp[] = [
   /\b(he|she|him|his|her|hers|himself|herself)\b/i,
   /\bI\s+(have|had|am|was|take|took|need|use|got|suffer|struggle)\b/i,
   /\b(I'm|im|I've|ive)\b/i,
+  /\bwe\s+(both\s+|all\s+)?(have|had|are|were|take|took|need|carry|got|suffer|struggle)\b/i,
+  /\b(we're|we've)\b/i,
   /\bmy\s+(allerg|medic|inhaler|epi|insulin|diagnos|condition|prescription|doctor|therap)/i,
 ];
 
@@ -172,9 +174,9 @@ export function normalizeQuotes(text: string): string {
  * looking for "I have" / "I'm" so they don't make a policy question tier 1.
  */
 const GENERIC_INTROS: RegExp[] = [
-  /\bI\s+(have|had)\s+(a|an|some|one|two|three|a few|a couple of|few)\s+((quick|general|small|short|simple|follow-up|more)\s+)*(question|questions|query|queries|inquiry|enquiry)\b/gi,
-  /\b(I\s+am|I\s+was|I'm|im)\s+(writing|wondering|curious|reaching out|emailing)\s+(to ask|to find out|to check|about|if|whether|how|what|when|regarding)\b/gi,
-  /\bI\s+(need|wanted|want)\s+to\s+(know|ask|find out|check|confirm|understand)\b/gi,
+  /\b(I|we)\s+(have|had)\s+(a|an|some|one|two|three|a few|a couple of|few)\s+((quick|general|small|short|simple|follow-up|more)\s+)*(question|questions|query|queries|inquiry|enquiry)\b/gi,
+  /\b(I\s+am|I\s+was|I'm|im|we\s+are|we're)\s+(writing|wondering|curious|reaching out|emailing)\s+(to ask|to find out|to check|about|if|whether|how|what|when|regarding)\b/gi,
+  /\b(I|we)\s+(need|wanted|want|would like)\s+to\s+(know|ask|find out|check|confirm|understand)\b/gi,
 ];
 
 /** True when the text points at a particular person or event. */
