@@ -248,21 +248,32 @@ function containsCardNumber(text: string): boolean {
 const QUESTION_SIGNALS =
   /\b(questions?|whether|wondering|curious|inquir\w*|enquir\w*|(like|want|wanted|need|needed)\s+to\s+(know|ask|find out|check|confirm|understand)|policy|policies)\b/i;
 const INTERROGATIVE_START =
-  /^\W*(hi|hello|hey|dear|thanks|also|and|but|so|just)?[\s,]*(how|what|when|where|why|who|which|whom|whose|do|does|did|is|are|was|were|can|could|will|would|should|shall|may|might|if|any|has|have)\b/i;
+  /^\W*(hi|hello|hey|dear|thanks|also|and|but|so|just|or)?[\s,]*((regarding|about|concerning|re|on)\s+[^,?]{1,40},\s*)?(how|what|when|where|why|who|which|whom|whose|do|does|did|is|are|was|were|can|could|will|would|should|shall|may|might|if|any|has|have)\b/i;
 
-function isQuestionLike(sentence: string): boolean {
-  return /\?\s*$/.test(sentence) || QUESTION_SIGNALS.test(sentence) || INTERROGATIVE_START.test(sentence);
+/**
+ * A clause asks rather than tells when it carries an explicit asking phrase
+ * ("my question is", "I'd like to know", "whether"), or when its sentence ends
+ * with "?" and the clause opens like a question. An auxiliary opener alone
+ * ("Has asthma and uses an inhaler.") is not enough without the "?".
+ */
+function isQuestionLike(clause: string, sentenceAsks: boolean): boolean {
+  return QUESTION_SIGNALS.test(clause) || (sentenceAsks && INTERROGATIVE_START.test(clause));
 }
 
-/** True when some sentence mentions the topic without asking about it. */
+/** True when some clause mentions the topic without asking about it. */
 function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
-  // Clauses, not just sentences: "Allergies: peanuts, medication: X; is this
-  // okay?" must not pass because the last clause is a question.
-  const clauses = text
-    .split(/(?<=[.!?])\s+|\n+|[;:]\s*|,\s+(?=(?:and|but|or|so|plus|also)?\s*\w)/)
-    .map((c) => c.trim())
+  const sentences = text
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((s) => s.trim())
     .filter(Boolean);
-  return clauses.some((clause) => patterns.some((re) => re.test(clause)) && !isQuestionLike(clause));
+  return sentences.some((sentence) => {
+    const asks = /\?["')\]]*\s*$/.test(sentence);
+    // Split on ";" and ":" so "Allergies: peanuts, medication: X; is this
+    // okay?" can't pass on the strength of its last part. Commas are not split
+    // on, so a list of topics in one question stays one question.
+    const clauses = sentence.split(/[;:]\s*/).map((c) => c.trim()).filter(Boolean);
+    return clauses.some((clause) => patterns.some((re) => re.test(clause)) && !isQuestionLike(clause, asks));
+  });
 }
 
 /** A dose ("10mg", "2 puffs", "5 ml") is always someone's own medical detail. */
