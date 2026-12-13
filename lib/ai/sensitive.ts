@@ -244,6 +244,22 @@ function containsCardNumber(text: string): boolean {
   return false;
 }
 
+/** Words that mark a sentence as asking something rather than telling something. */
+const QUESTION_SIGNALS =
+  /\b(questions?|ask|asking|whether|wondering|curious|inquir\w*|enquir\w*|(like|want|wanted|need|needed)\s+to\s+(know|ask|find out|check|confirm|understand)|policy|policies)\b/i;
+const INTERROGATIVE_START =
+  /^\W*(hi|hello|hey|dear|thanks|also|and|but|so|just)?[\s,]*(how|what|when|where|why|who|which|whom|whose|do|does|did|is|are|was|were|can|could|will|would|should|shall|may|might|if|any|has|have)\b/i;
+
+function isQuestionLike(sentence: string): boolean {
+  return /\?\s*$/.test(sentence) || QUESTION_SIGNALS.test(sentence) || INTERROGATIVE_START.test(sentence);
+}
+
+/** True when some sentence mentions the topic without asking about it. */
+function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
+  const sentences = text.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
+  return sentences.some((sentence) => patterns.some((re) => re.test(sentence)) && !isQuestionLike(sentence));
+}
+
 export function scanForSensitiveContent(...parts: (string | null | undefined)[]): SensitiveScan {
   const text = normalizeQuotes(parts.filter(Boolean).join("\n"));
   const personal = isPersonal(text);
@@ -251,11 +267,19 @@ export function scanForSensitiveContent(...parts: (string | null | undefined)[])
   const policyTopics: SensitiveKind[] = [];
   const add = (kind: SensitiveKind, tierOne: boolean) => (tierOne ? kinds : policyTopics).push(kind);
 
-  if (MEDICAL_PATTERNS.some((re) => re.test(text))) add("medical", personal);
+  // A medical or incident mention is only a policy question (tier 2) when every
+  // sentence that mentions it reads as a question. A statement such as
+  // "Allergies: peanuts. Medication: cetirizine 10mg daily." is someone's own
+  // details, whoever it is about.
+  if (MEDICAL_PATTERNS.some((re) => re.test(text))) {
+    add("medical", personal || hasStatementAbout(text, MEDICAL_PATTERNS));
+  }
   // Card and bank numbers are someone's own details by definition.
   if (containsCardNumber(text) || BANKING_PATTERNS.some((re) => re.test(text))) add("payment", true);
   if (ALWAYS_PERSONAL_INCIDENT_PATTERNS.some((re) => re.test(text))) add("incident", true);
-  else if (INCIDENT_PATTERNS.some((re) => re.test(text))) add("incident", personal);
+  else if (INCIDENT_PATTERNS.some((re) => re.test(text))) {
+    add("incident", personal || hasStatementAbout(text, INCIDENT_PATTERNS));
+  }
 
   return { sensitive: kinds.length > 0, kinds, policyTopics };
 }

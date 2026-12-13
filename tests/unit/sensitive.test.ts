@@ -102,6 +102,8 @@ test("a policy question turns tier 1 once it names a child", () => {
     "Regarding Alex: they have asthma and carry an inhaler.",
     "My asthma is controlled with an inhaler.",
     "We both have asthma and need inhalers.",
+    "Allergies: peanuts (anaphylaxis). Medication: cetirizine 10mg daily.",
+    "Severe peanut allergy, carries an EpiPen.",
     "We have two campers with severe peanut allergies: Alex and Sam.",
     "My diabetes requires insulin twice daily.",
     "My anxiety has been getting worse.",
