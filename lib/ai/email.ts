@@ -1,7 +1,7 @@
 import { todayISODate } from "@/lib/dates";
 import { getOpenAIClient } from "@/lib/openai";
 import { isOpenAIConfigured } from "@/lib/env";
-import { analyzeOffline } from "./offline";
+import { analyzeOffline, gradeUrgency } from "./offline";
 import {
   SENSITIVE_HOLDING_DRAFT,
   categoryForSensitive,
@@ -79,10 +79,18 @@ export const POLICY_QUESTION_NOTE =
   "incident details; if they need to share any, point them to the camp's forms or to a phone call with the director.";
 
 /** The analysis returned for an email the guard flagged; built without the model. */
-export function sensitiveAnalysis(senderName: string | null, kinds: SensitiveKind[]): EmailAnalysis {
+export function sensitiveAnalysis(
+  senderName: string | null,
+  kinds: SensitiveKind[],
+  text = ""
+): EmailAnalysis {
+  const category = categoryForSensitive(kinds);
+  // Sensitive emails are at least "high"; local rules can raise them to
+  // "urgent" (e.g. "emergency", "call immediately") so they keep the urgent badge.
+  const urgency: EmailUrgency = gradeUrgency(text, category) === "urgent" ? "urgent" : "high";
   return {
-    category: categoryForSensitive(kinds),
-    urgency: "high",
+    category,
+    urgency,
     summary: sensitiveSummary(kinds),
     draft: SENSITIVE_HOLDING_DRAFT,
     suggested_task: {
@@ -111,7 +119,11 @@ export async function analyzeAndDraftEmail(input: {
     input.instructions
   );
   if (scan.sensitive) {
-    return sensitiveAnalysis(input.senderName ?? null, scan.kinds);
+    return sensitiveAnalysis(
+      input.senderName ?? null,
+      scan.kinds,
+      [input.subject, input.originalEmail].filter(Boolean).join("\n")
+    );
   }
 
   // No key configured: fall back to deterministic rules so the assistant can

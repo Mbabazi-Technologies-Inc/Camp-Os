@@ -16,6 +16,10 @@ test("a child's own medical details are tier 1", () => {
     "He was diagnosed with epilepsy last spring.",
     "Maya's inhaler is in the front pocket of her bag.",
     "Jordan injured his wrist at soccer on Saturday.",
+    "My son Sam has asthma.",
+    "My daughter Ava has a fever of 104 and is vomiting.",
+    "Leo was diagnosed with ADHD and gets anxious at night.",
+    "She broke her arm last week and has a cast.",
   ]) {
     assert.deepEqual(scanForSensitiveContent(text).kinds, ["medical"], text);
   }
@@ -47,6 +51,7 @@ test("specific incidents are tier 1", () => {
 
 test("everyday questions are not flagged", () => {
   for (const text of [
+    "Can my son add the August session? The registration link looks broken.",
     "Hi, I need to pick up Sam at 1pm on Friday for a dentist appointment. Who do I check out with?",
     "What time does the bus leave on Sunday, and what should she pack?",
     "Can I get a receipt for last week's payment? Order 20261112.",
@@ -158,5 +163,27 @@ test("a tier-2 policy question still gets a normal draft", async () => {
     assert.notEqual(analysis.draft, SENSITIVE_HOLDING_DRAFT);
   } finally {
     if (previous !== undefined) process.env.OPENAI_API_KEY = previous;
+  }
+});
+
+test("a sensitive emergency keeps the urgent badge, routine ones are high", async () => {
+  const previous = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = "sk-test-guard-should-prevent-this-call";
+  try {
+    const urgent = await analyzeAndDraftEmail({
+      originalEmail: "My son is having a seizure. Call immediately.",
+      subject: "URGENT",
+      knowledgeBase: [],
+    });
+    assert.equal(urgent.urgency, "urgent");
+    assert.equal(urgent.draft, SENSITIVE_HOLDING_DRAFT);
+    const routine = await analyzeAndDraftEmail({
+      originalEmail: "My son Sam has asthma.",
+      knowledgeBase: [],
+    });
+    assert.equal(routine.urgency, "high");
+  } finally {
+    if (previous === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previous;
   }
 });

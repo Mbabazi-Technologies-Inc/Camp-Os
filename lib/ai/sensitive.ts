@@ -56,6 +56,16 @@ const MEDICAL_PATTERNS: RegExp[] = [
   /\bconcussion\b/i,
   /\bmental health\b/i,
   /\btherap(y|ist)\b/i,
+  // Common conditions and symptoms parents name directly.
+  /\basthma(tic)?\b/i,
+  /\b(fever|feverish|vomit(s|ed|ing)?|throwing up|nause(a|ous)|diarrh(o)?ea|rash|hives|migraines?|headaches?)\b/i,
+  /\b(sick|ill|unwell|flu|covid|strep|infection|infected|lice|pink ?eye|stomach bug)\b/i,
+  /\b(broken|fractured?|sprained)\s+(\w+\s+)?(arm|leg|wrist|ankle|finger|toe|bone|nose|collarbone|foot|hand|rib)s?\b/i,
+  /\bbroke\s+(his|her|their|my)\s+\w+/i,
+  /\b(stitches|surgery|hospital(i[sz]ed)?|emergency room)\b/i,
+  /\b(adhd|autis(m|tic)|anxiety|anxious|depress(ion|ed)|ocd|ptsd|eating disorder|panic attacks?)\b/i,
+  /\b(celiac|coeliac|crohn'?s|epipen|wheelchair|disabilit(y|ies)|hearing aid|bed-?wetting|enuresis|pregnan(t|cy))\b/i,
+  /\b(health|medical)\s+(condition|conditions|issue|issues|history|needs?)\b/i,
 ];
 
 const INCIDENT_PATTERNS: RegExp[] = [
