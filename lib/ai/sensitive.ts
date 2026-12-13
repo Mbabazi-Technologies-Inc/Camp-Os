@@ -146,7 +146,7 @@ export function normalizeQuotes(text: string): string {
 const GENERIC_INTROS: RegExp[] = [
   /\bI\s+(have|had)\s+(been\s+)?(a|an|some|one|two|three|a few|a couple of|few)\s+((quick|general|small|short|simple|follow-up|more)\s+)*(question|questions|query|queries|inquiry|enquiry)\b/gi,
   /\bI\s+(have|had)\s+been\s+(wondering|meaning|trying)\b/gi,
-  /\b(I\s+am|I\s+was|I'm)\s+(writing|wondering|hoping|curious|looking|reaching out|emailing|just)\b/gi,
+  /\b(I\s+am|I\s+was|I'm)\s+(writing|wondering|curious|reaching out|emailing)\b/gi,
   /\bI\s+(need|wanted|want)\s+to\s+(know|ask|find out|check|confirm|understand)\b/gi,
 ];
 
@@ -188,10 +188,29 @@ export function passesLuhn(digits: string): boolean {
   return sum % 10 === 0;
 }
 
+/**
+ * True when a run of digits contains a card number. The run may be split by
+ * spaces or dashes and may carry other digits next to it, e.g. an expiry
+ * ("4111 1111 1111 1111 12/28") or a reference number, so every span of whole
+ * groups is checked, and a long unbroken run is checked from its start.
+ */
 function containsCardNumber(text: string): boolean {
-  // Runs of digits that may be split by spaces or dashes, e.g. 4111 1111 1111 1111.
-  const candidates = text.match(/\b\d(?:[ -]?\d){12,18}\b/g) ?? [];
-  return candidates.some((c) => passesLuhn(c.replace(/[ -]/g, "")));
+  const runs = text.match(/\d+(?:[ -]\d+)*/g) ?? [];
+  for (const run of runs) {
+    const groups = run.split(/[ -]/);
+    for (let i = 0; i < groups.length; i++) {
+      let digits = "";
+      for (let j = i; j < groups.length; j++) {
+        digits += groups[j];
+        if (digits.length > 19) break;
+        if (digits.length >= 13 && passesLuhn(digits)) return true;
+      }
+      if (groups[i].length > 19) {
+        for (let n = 13; n <= 19; n++) if (passesLuhn(groups[i].slice(0, n))) return true;
+      }
+    }
+  }
+  return false;
 }
 
 export function scanForSensitiveContent(...parts: (string | null | undefined)[]): SensitiveScan {

@@ -30,6 +30,9 @@ test("payment details are flagged", () => {
   assert.ok(!passesLuhn("4111111111111112"));
   for (const text of [
     "You can charge my card 4111 1111 1111 1111, exp 04/28.",
+    "Please charge 4111 1111 1111 1111 12/28.",
+    "Card 4111-1111-1111-1111-1228 thanks",
+    "41111111111111111228",
     "My bank account number is 1234567 and the transit number is 00123.",
     "Here's the card number and CVV for the deposit.",
   ]) {
@@ -86,6 +89,7 @@ test("a policy question turns tier 1 once it names a child", () => {
     "Can my son keep his inhaler in the cabin?",
     "Ava's medication: how is it handled?",
     "Ava\u2019s medication is methylphenidate, 10mg daily.",
+    "I'm just allergic to peanuts.",
     "I\u2019m allergic to bee stings and will be at family camp. Is there a nurse?",
     "I have a question: I have asthma, can I bring my inhaler to family camp?",
     "I have diabetes and will be at family camp. Can I keep insulin in the fridge?",
