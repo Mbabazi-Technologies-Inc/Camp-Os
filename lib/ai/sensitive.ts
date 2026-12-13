@@ -123,8 +123,27 @@ function mentionsFirstName(text: string): boolean {
   return false;
 }
 
+/** Curly quotes become straight ones so "Ava’s" reads the same as "Ava's". */
+export function normalizeQuotes(text: string): string {
+  return text.replace(/[\u2018\u2019\u201B\u2032\u02BC]/g, "'").replace(/[\u201C\u201D\u201F\u2033]/g, '"');
+}
+
+/**
+ * Ways of opening a question that say nothing about the sender's own health,
+ * e.g. "I have a question about…" or "I'm writing to ask…". Removed before
+ * looking for "I have" / "I'm" so they don't make a policy question tier 1.
+ */
+const GENERIC_INTROS: RegExp[] = [
+  /\bI\s+(have|had)\s+(been\s+)?(a|an|some|one|two|three|a few|a couple of|few)\s+((quick|general|small|short|simple|follow-up|more)\s+)*(question|questions|query|queries|inquiry|enquiry)\b/gi,
+  /\bI\s+(have|had)\s+been\s+(wondering|meaning|trying)\b/gi,
+  /\b(I\s+am|I\s+was|I'm)\s+(writing|wondering|hoping|curious|looking|reaching out|emailing|just)\b/gi,
+  /\bI\s+(need|wanted|want)\s+to\s+(know|ask|find out|check|confirm|understand)\b/gi,
+];
+
 /** True when the text points at a particular person or event. */
-export function isPersonal(text: string): boolean {
+export function isPersonal(raw: string): boolean {
+  let text = normalizeQuotes(raw);
+  for (const re of GENERIC_INTROS) text = text.replace(re, " ");
   return (
     PERSONAL_PATTERNS.some((re) => re.test(text)) ||
     EVENT_TIME_PATTERNS.some((re) => re.test(text)) ||
@@ -166,7 +185,7 @@ function containsCardNumber(text: string): boolean {
 }
 
 export function scanForSensitiveContent(...parts: (string | null | undefined)[]): SensitiveScan {
-  const text = parts.filter(Boolean).join("\n");
+  const text = normalizeQuotes(parts.filter(Boolean).join("\n"));
   const personal = isPersonal(text);
   const kinds: SensitiveKind[] = [];
   const policyTopics: SensitiveKind[] = [];
