@@ -73,6 +73,7 @@ test("general policy questions are tier 2: drafted normally, topic noted", () =>
     ["What is your bullying policy?", "incident"],
     ["I have a question about how medication is handled at camp.", "medical"],
     ["I'm writing to ask whether campers can bring an EpiPen.", "medical"],
+    ["i'm wondering how medication is handled at camp.", "medical"],
     ["I need to know how allergies are handled in the kitchen.", "medical"],
     ["How do you handle discipline at camp?", "incident"],
   ] as const) {
@@ -90,6 +91,10 @@ test("a policy question turns tier 1 once it names a child", () => {
     "Ava's medication: how is it handled?",
     "Ava\u2019s medication is methylphenidate, 10mg daily.",
     "I'm just allergic to peanuts.",
+    "I have been trying to manage diabetes.",
+    "i have asthma.",
+    "i'm allergic to peanuts.",
+    "im writing because i have epilepsy.",
     "I\u2019m allergic to bee stings and will be at family camp. Is there a nurse?",
     "I have a question: I have asthma, can I bring my inhaler to family camp?",
     "I have diabetes and will be at family camp. Can I keep insulin in the fridge?",
