@@ -98,6 +98,17 @@ const PERSONAL_PATTERNS: RegExp[] = [
   /\bmy\s+(allerg|medic|inhaler|epi|insulin|diagnos|condition|prescription|doctor|therap)/i,
 ];
 
+/**
+ * "my asthma", "my son's anxiety", "our youngest's diabetes": a possessive
+ * followed within three words by any medical term in MEDICAL_PATTERNS.
+ */
+function possessiveMedical(text: string): boolean {
+  for (const match of text.matchAll(/\b(my|our)\s+((?:[\w']+\s+){0,2}[\w'-]+)/gi)) {
+    if (MEDICAL_PATTERNS.some((re) => re.test(match[2]))) return true;
+  }
+  return false;
+}
+
 /** A specific moment, which makes a medical or incident mention an event. */
 const EVENT_TIME_PATTERNS: RegExp[] = [
   /\b(yesterday|last night|this morning|this afternoon|tonight|earlier today)\b/i,
@@ -172,6 +183,7 @@ export function isPersonal(raw: string): boolean {
   for (const re of GENERIC_INTROS) text = text.replace(re, " ");
   return (
     PERSONAL_PATTERNS.some((re) => re.test(text)) ||
+    possessiveMedical(text) ||
     EVENT_TIME_PATTERNS.some((re) => re.test(text)) ||
     mentionsFirstName(text)
   );
