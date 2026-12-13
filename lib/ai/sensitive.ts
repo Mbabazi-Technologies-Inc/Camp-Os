@@ -124,8 +124,25 @@ const NAME_THEN_VERB =
   /\b([A-Z][a-z]{1,20})(?:'s\b|\s+(?:has|had|is|was|needs|needed|takes|took|carries|got|gets|will|can't|cannot|isn't|wasn't|says|said|uses|felt|feels|fell|hurt|broke)\b)/g;
 const VERB_THEN_NAME = /\b(?:was|is|did|does|has|had|get|got)\s+([A-Z][a-z]{1,20})\b/g;
 
+/** "Regarding Alex:", "about Mia," and the like. */
+const NAME_AFTER_INTRO = /\b(?:about|regarding|re|for|with)\s*:?\s+([A-Z][a-z]{1,20})\b/g;
+/** Any capitalised word inside a sentence (not right after . ! ? or a line start). */
+const MID_SENTENCE_CAPITAL = /(?<![.!?]\s*|^\s*)(?<=\s)([A-Z][a-z]{1,20})\b/gm;
+
+/** Gender-neutral disclosures: "they have asthma", counted only when a name is also present. */
+const THEY_DISCLOSURE =
+  /\bthey\s+(have|has|had|carry|carries|take|takes|need|needs|were diagnosed|are allergic|get|gets|suffer|struggle)\b/i;
+
+function hasNameCandidate(text: string): boolean {
+  for (const match of text.matchAll(MID_SENTENCE_CAPITAL)) {
+    if (!NOT_NAMES.has(match[1].toLowerCase())) return true;
+  }
+  return false;
+}
+
 function mentionsFirstName(text: string): boolean {
-  for (const re of [NAME_THEN_VERB, VERB_THEN_NAME]) {
+  if (THEY_DISCLOSURE.test(text) && hasNameCandidate(text)) return true;
+  for (const re of [NAME_THEN_VERB, VERB_THEN_NAME, NAME_AFTER_INTRO]) {
     for (const match of text.matchAll(re)) {
       if (!NOT_NAMES.has(match[1].toLowerCase())) return true;
     }
@@ -194,9 +211,10 @@ export function passesLuhn(digits: string): boolean {
  * groups is checked, and a long unbroken run is checked from its start.
  */
 function containsCardNumber(text: string): boolean {
-  const runs = text.match(/\d+(?:[ -]\d+)*/g) ?? [];
+  // Groups may be separated by any run of spaces (incl. non-breaking), dashes or dots.
+  const runs = text.match(/\d+(?:[ \t\u00A0\u2007\u202F.\-]+\d+)*/g) ?? [];
   for (const run of runs) {
-    const groups = run.split(/[ -]/);
+    const groups = run.split(/[^\d]+/);
     for (let i = 0; i < groups.length; i++) {
       let digits = "";
       for (let j = i; j < groups.length; j++) {
