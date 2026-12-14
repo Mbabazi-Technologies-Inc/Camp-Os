@@ -229,3 +229,19 @@ test("the default transport never connects when DNS changes to a private address
   await assert.rejects(fetchFaqPage("https://camp.example/faq", { lookup: rebinding }), /Only public web pages/);
   assert.equal(calls, 2);
 });
+
+test("a stalled DNS lookup ends at the import deadline", async () => {
+  // AbortSignal.timeout doesn't keep the test process alive on its own.
+  const keepAlive = setTimeout(() => {}, 5000);
+  const started = Date.now();
+  await assert.rejects(
+    fetchFaqPage("https://camp.example/faq", {
+      lookup: () => new Promise(() => {}),
+      transport: fakeFetch({}),
+      timeoutMs: 50,
+    }),
+    /took too long/
+  );
+  assert.ok(Date.now() - started < 2000);
+  clearTimeout(keepAlive);
+});

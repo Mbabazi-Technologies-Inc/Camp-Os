@@ -195,19 +195,30 @@ export function createSafeTransport(resolve: LookupFn = defaultLookup): Transpor
         target,
         { method: "GET", headers: init.headers, signal: init.signal, lookup: lookup as never },
         (res) => {
-          const headers = new Headers();
-          for (const [key, value] of Object.entries(res.headers)) {
-            if (value !== undefined) headers.set(key, Array.isArray(value) ? value.join(", ") : String(value));
+          const status = res.statusCode ?? 0;
+          // Response only accepts 200-599; anything else is a broken server.
+          if (status < 100 || status > 599) {
+            res.resume();
+            reject(new ImportError(`That page didn't load (the website answered ${status}).`));
+            return;
           }
-          const status = res.statusCode ?? 502;
-          const noBody = status < 200 || status === 204 || status === 205 || status === 304 || (status >= 300 && status < 400);
-          if (noBody) res.resume();
-          resolvePromise(
-            new Response(noBody ? null : (Readable.toWeb(res) as ReadableStream<Uint8Array>), {
-              status: Math.max(status, 200),
-              headers,
-            })
-          );
+          try {
+            const headers = new Headers();
+            for (const [key, value] of Object.entries(res.headers)) {
+              if (value !== undefined) headers.set(key, Array.isArray(value) ? value.join(", ") : String(value));
+            }
+            const noBody = status < 200 || status === 204 || status === 205 || status === 304 || (status >= 300 && status < 400);
+            if (noBody) res.resume();
+            resolvePromise(
+              new Response(noBody ? null : (Readable.toWeb(res) as ReadableStream<Uint8Array>), {
+                status: Math.max(status, 200),
+                headers,
+              })
+            );
+          } catch {
+            res.destroy();
+            reject(new ImportError("We couldn't read that page. Try again, or add entries by hand."));
+          }
         }
       );
       request.on("error", reject);
@@ -222,11 +233,11 @@ export function createSafeTransport(resolve: LookupFn = defaultLookup): Transpor
  */
 export async function fetchFaqPage(
   rawUrl: string,
-  options: { transport?: Transport; lookup?: LookupFn } = {}
+  options: { transport?: Transport; lookup?: LookupFn; timeoutMs?: number } = {}
 ): Promise<{ html: string; finalUrl: string }> {
   const lookup = options.lookup ?? defaultLookup;
   const transport = options.transport ?? createSafeTransport(lookup);
-  const signal = AbortSignal.timeout(IMPORT_LIMITS.timeoutMs);
+  const signal = AbortSignal.timeout(options.timeoutMs ?? IMPORT_LIMITS.timeoutMs);
 
   let current = rawUrl;
   for (let hop = 0; hop <= IMPORT_LIMITS.maxRedirects; hop++) {
@@ -236,8 +247,9 @@ export async function fetchFaqPage(
     if (!isIP(host)) {
       let addresses: string[];
       try {
-        addresses = await lookup(host);
-      } catch {
+        addresses = await withDeadline(lookup(host), signal);
+      } catch (error) {
+        if (error instanceof ImportError) throw error;
         throw new ImportError("We couldn't find that website. Check the address and try again.");
       }
       if (addresses.length === 0 || addresses.some(isPrivateAddress)) {
@@ -254,7 +266,7 @@ export async function fetchFaqPage(
     } catch (error) {
       if (error instanceof ImportError) throw error;
       if ((error as Error)?.name === "TimeoutError" || (error as Error)?.name === "AbortError") {
-        throw new ImportError("That page took too long to load. Try again, or add entries by hand.");
+        throw new ImportError(TIMEOUT_MESSAGE);
       }
       throw new ImportError("We couldn't load that page. Check the address and try again.");
     }
@@ -278,6 +290,27 @@ export async function fetchFaqPage(
     return { html, finalUrl: check.url.toString() };
   }
   throw new ImportError("That page redirects too many times.");
+}
+
+const TIMEOUT_MESSAGE = "That page took too long to load. Try again, or add entries by hand.";
+
+/** Settles with the promise, or rejects once the import's overall deadline passes. */
+function withDeadline<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(new ImportError(TIMEOUT_MESSAGE));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new ImportError(TIMEOUT_MESSAGE));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      }
+    );
+  });
 }
 
 async function readLimited(response: Response, maxBytes: number): Promise<string> {
