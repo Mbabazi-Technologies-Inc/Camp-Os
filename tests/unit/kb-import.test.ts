@@ -1,0 +1,202 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  IMPORT_LIMITS,
+  ImportError,
+  checkImportUrl,
+  decodeEntities,
+  extractFaqEntries,
+  fetchFaqPage,
+  guessCategory,
+  isPrivateAddress,
+} from "../../lib/kb-import";
+import { DEMO_FAQ_HTML } from "../../lib/demo/sample-faq";
+
+const fixture = (name: string) => readFileSync(join(__dirname, "fixtures", "kb", name), "utf8");
+
+test("the demo FAQ page yields every question with its answer", () => {
+  const entries = extractFaqEntries(DEMO_FAQ_HTML);
+  assert.equal(entries.length, 14);
+  const titles = entries.map((e) => e.title);
+  // Question headings, <summary>, bold lead-in and <dt> layouts all count.
+  for (const title of [
+    "What time is sign-in and sign-out?",
+    "What should my camper bring?",
+    "Can my camper bring snacks?",
+    "Can my child bunk with a friend?",
+    "What is your refund policy?",
+  ]) {
+    assert.ok(titles.includes(title), title);
+  }
+  // Multi-paragraph answers stay together; nav, scripts and footer are dropped.
+  const pickup = entries.find((e) => e.title === "Can someone else pick up my camper?");
+  assert.match(pickup!.content, /photo ID[\s\S]*email the office/);
+  assert.ok(!entries.some((e) => /analytics|Register|Call the office/.test(e.content)));
+  // An intro line with no answer under it is not an entry.
+  assert.ok(!titles.some((t) => t.startsWith("Can't find")));
+});
+
+test("categories are guessed from the question first", () => {
+  const byTitle = Object.fromEntries(extractFaqEntries(DEMO_FAQ_HTML).map((e) => [e.title, e.category]));
+  assert.equal(byTitle["What time is sign-in and sign-out?"], "pickup_times");
+  assert.equal(byTitle["What should my camper bring?"], "packing_list");
+  assert.equal(byTitle["Can campers bring phones or smartwatches?"], "rules");
+  assert.equal(byTitle["What is your refund policy?"], "policy");
+  assert.equal(guessCategory("Where is camp?", "Near the lake."), "other");
+});
+
+test("schema.org FAQPage markup is preferred and decoded", () => {
+  const entries = extractFaqEntries(fixture("faq-jsonld.html"));
+  assert.deepEqual(
+    entries.map((e) => e.title),
+    ["When does registration open?", "What’s the camper-to-staff ratio?", "Do you offer bursaries?"]
+  );
+  assert.equal(entries[0].content, "Registration for summer 2027 opens on January 28 at 7:00 a.m.");
+  assert.equal(entries[2].content, "Yes & families can apply on the registration form.");
+});
+
+test("an info page without questions falls back to its headed sections", () => {
+  const entries = extractFaqEntries(fixture("info-sections.html"));
+  assert.deepEqual(entries.map((e) => e.title), ["Drop-off and pickup", "What to bring"]);
+  assert.match(entries[1].content, /Sleeping bag and pillow\nWater bottle/);
+  assert.equal(entries[0].category, "pickup_times");
+});
+
+test("long answers are clipped and duplicates dropped", () => {
+  const long = "Camp is great. ".repeat(200);
+  const html = `<h3>What is camp like?</h3><p>${long}</p><h3>What is camp like?</h3><p>Again.</p><h3>Where is camp?</h3><p>By the lake.</p><h3>Who runs it?</h3><p>The director.</p>`;
+  const entries = extractFaqEntries(html);
+  assert.equal(entries.length, 3);
+  assert.ok(entries[0].content.length <= IMPORT_LIMITS.maxContentChars + 2);
+  assert.ok(entries[0].content.endsWith("…"));
+});
+
+test("decodeEntities handles named and numeric entities", () => {
+  assert.equal(decodeEntities("Tom &amp; Jerry&#8217;s &#x2014; caf&eacute;&nbsp;"), "Tom & Jerry’s — café ");
+});
+
+test("only public http(s) pages are accepted", () => {
+  assert.ok(checkImportUrl("https://www.campbigcanoe.ca/get-ready-for-camp/faq/").ok);
+  const bare = checkImportUrl("campmenesetung.ca/faq");
+  assert.ok(bare.ok && bare.url.protocol === "https:");
+  for (const bad of [
+    "",
+    "file:///etc/passwd",
+    "ftp://example.com/faq",
+    "javascript:alert(1)",
+    "http://localhost/faq",
+    "http://intranet/faq",
+    "http://printer.local/",
+    "http://127.0.0.1/",
+    "http://10.0.0.5/faq",
+    "http://169.254.169.254/latest/meta-data/",
+    "http://[::1]/",
+    "http://[fd00::1]/",
+    "https://user:pass@example.com/",
+    "https://example.com:8080/faq",
+  ]) {
+    assert.equal(checkImportUrl(bad).ok, false, bad);
+  }
+});
+
+test("private, loopback and reserved addresses are recognised", () => {
+  for (const ip of ["10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "127.0.0.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "255.255.255.255", "::1", "fe80::1", "fc00::1", "::ffff:10.0.0.1"]) {
+    assert.ok(isPrivateAddress(ip), ip);
+  }
+  for (const ip of ["8.8.8.8", "172.32.0.1", "142.250.80.46", "2607:f8b0:4004::200e"]) {
+    assert.ok(!isPrivateAddress(ip), ip);
+  }
+});
+
+const publicLookup = async () => ["93.184.216.34"];
+
+function fakeFetch(responses: Record<string, () => Response>): typeof fetch {
+  return (async (input: string | URL | Request) => {
+    const url = String(input);
+    const make = responses[url];
+    if (!make) throw new Error(`unexpected fetch ${url}`);
+    return make();
+  }) as typeof fetch;
+}
+
+const html = (body: string, headers: Record<string, string> = {}) =>
+  new Response(body, { status: 200, headers: { "content-type": "text/html; charset=utf-8", ...headers } });
+
+test("fetchFaqPage returns the page and follows a public redirect", async () => {
+  const result = await fetchFaqPage("https://camp.example/faq", {
+    lookup: publicLookup,
+    fetchImpl: fakeFetch({
+      "https://camp.example/faq": () => new Response(null, { status: 301, headers: { location: "/faq/" } }),
+      "https://camp.example/faq/": () => html("<h3>When?</h3><p>Now.</p>"),
+    }),
+  });
+  assert.equal(result.finalUrl, "https://camp.example/faq/");
+  assert.match(result.html, /When\?/);
+});
+
+test("fetchFaqPage refuses private hosts, private redirects and DNS that points inside", async () => {
+  await assert.rejects(
+    fetchFaqPage("https://camp.example/faq", {
+      lookup: async () => ["10.0.0.7"],
+      fetchImpl: fakeFetch({}),
+    }),
+    ImportError
+  );
+  await assert.rejects(
+    fetchFaqPage("https://camp.example/faq", {
+      lookup: async () => ["93.184.216.34", "127.0.0.1"],
+      fetchImpl: fakeFetch({}),
+    }),
+    ImportError
+  );
+  await assert.rejects(
+    fetchFaqPage("https://camp.example/faq", {
+      lookup: publicLookup,
+      fetchImpl: fakeFetch({
+        "https://camp.example/faq": () =>
+          new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest/" } }),
+      }),
+    }),
+    /Only public web pages/
+  );
+});
+
+test("fetchFaqPage refuses non-HTML, oversized pages and redirect loops", async () => {
+  await assert.rejects(
+    fetchFaqPage("https://camp.example/handbook.pdf", {
+      lookup: publicLookup,
+      fetchImpl: fakeFetch({
+        "https://camp.example/handbook.pdf": () =>
+          new Response("%PDF", { status: 200, headers: { "content-type": "application/pdf" } }),
+      }),
+    }),
+    /isn't a web page/
+  );
+  await assert.rejects(
+    fetchFaqPage("https://camp.example/big", {
+      lookup: publicLookup,
+      fetchImpl: fakeFetch({
+        "https://camp.example/big": () => html("x".repeat(IMPORT_LIMITS.maxBytes + 10)),
+      }),
+    }),
+    /too large/
+  );
+  await assert.rejects(
+    fetchFaqPage("https://camp.example/a", {
+      lookup: publicLookup,
+      fetchImpl: fakeFetch({
+        "https://camp.example/a": () => new Response(null, { status: 302, headers: { location: "/a" } }),
+      }),
+    }),
+    /too many times/
+  );
+  await assert.rejects(
+    fetchFaqPage("https://camp.example/missing", {
+      lookup: publicLookup,
+      fetchImpl: fakeFetch({ "https://camp.example/missing": () => new Response("nope", { status: 404 }) }),
+    }),
+    /answered 404/
+  );
+});

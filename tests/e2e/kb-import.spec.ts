@@ -1,0 +1,44 @@
+import { expect, test } from "@playwright/test";
+
+// Issue #13: a director brings in the answers from the camp's FAQ page,
+// checks them, and saves. Demo mode reads a bundled sample page, so this
+// runs offline. The time from pasting the address to saved entries is the
+// setup-time measure Research asked for.
+
+async function startDemo(page: import("@playwright/test").Page) {
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Explore the demo" }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+}
+
+test("demo: import a FAQ page, review it, save it", async ({ page }, testInfo) => {
+  await startDemo(page);
+  await page.goto("/knowledge-base");
+  await page.getByRole("link", { name: /Import from FAQ page/ }).click();
+  await expect(page).toHaveURL(/\/knowledge-base\/import$/);
+
+  const started = Date.now();
+  await page.locator("#url").fill("millstream.camp/faq");
+  await page.getByRole("button", { name: "Find questions" }).click();
+  await expect(page.getByRole("heading", { name: "Found 14 entries" })).toBeVisible();
+
+  // Nothing is saved yet; the director can drop or edit entries first.
+  await page.getByRole("checkbox", { name: 'Include "Is there a bus to camp?"' }).uncheck();
+  await page.getByRole("button", { name: "Save to knowledge base" }).click();
+
+  await expect(page).toHaveURL(/\/knowledge-base(\?.*)?$/);
+  await expect(page.getByText("What time is sign-in and sign-out?")).toBeVisible();
+  await expect(page.getByText("Is there a bus to camp?")).toHaveCount(0);
+  const seconds = (Date.now() - started) / 1000;
+  testInfo.annotations.push({ type: "setup-time", description: `${seconds.toFixed(1)} s for 13 entries` });
+  console.log(`[${testInfo.project.name}] FAQ import: paste to saved in ${seconds.toFixed(1)} s`);
+  expect(seconds).toBeLessThan(30);
+});
+
+test("demo: a private address is refused before anything is fetched", async ({ page }) => {
+  await startDemo(page);
+  await page.goto("/knowledge-base/import");
+  await page.locator("#url").fill("http://192.168.0.1/faq");
+  await page.getByRole("button", { name: "Find questions" }).click();
+  await expect(page.getByText("Only public web pages can be imported.")).toBeVisible();
+});
