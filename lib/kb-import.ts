@@ -342,7 +342,7 @@ const NAMED_ENTITIES: Record<string, string> = {
 };
 
 export function decodeEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, code: string) => {
+  return text.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{1,10});/gi, (match, code: string) => {
     if (code[0] === "#") {
       const n = code[1] === "x" || code[1] === "X" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
       return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : match;
@@ -351,8 +351,9 @@ export function decodeEntities(text: string): string {
   });
 }
 
+/** Plain text of a small HTML fragment (a JSON-LD answer). */
 function stripTags(html: string): string {
-  return decodeEntities(html.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+  return decodeEntities(scanPage(html).marked.replace(/[\u0001-\u0003]H?\d?/g, " ")).replace(/\s+/g, " ").trim();
 }
 
 const CATEGORY_RULES: Array<[KnowledgeCategory, RegExp]> = [
@@ -377,11 +378,11 @@ function clip(text: string, max: number): string {
 }
 
 /** schema.org FAQPage markup, which many CMS FAQ plugins add. */
-function extractJsonLd(html: string): Array<{ title: string; content: string }> {
+function extractJsonLd(blocks: string[]): Array<{ title: string; content: string }> {
   const pairs: Array<{ title: string; content: string }> = [];
-  const blocks = html.matchAll(/<script[^>]*type=["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi);
-  const visit = (node: unknown): void => {
-    if (Array.isArray(node)) return node.forEach(visit);
+  const visit = (node: unknown, depth: number): void => {
+    if (depth > 20) return;
+    if (Array.isArray(node)) return node.forEach((child) => visit(child, depth + 1));
     if (!node || typeof node !== "object") return;
     const obj = node as Record<string, unknown>;
     const type = obj["@type"];
@@ -393,11 +394,11 @@ function extractJsonLd(html: string): Array<{ title: string; content: string }> 
       if (text) pairs.push({ title: stripTags(obj.name), content: stripTags(text) });
       return;
     }
-    for (const value of Object.values(obj)) if (value && typeof value === "object") visit(value);
+    for (const value of Object.values(obj)) if (value && typeof value === "object") visit(value, depth + 1);
   };
-  for (const [, json] of blocks) {
+  for (const json of blocks) {
     try {
-      visit(JSON.parse(json));
+      visit(JSON.parse(json), 0);
     } catch {
       // Malformed JSON-LD is common; fall back to the page text.
     }
@@ -413,23 +414,115 @@ const BOLD_END = "\u0003";
 const QUESTION_START =
   /^(how|what|when|where|why|who|which|whom|whose|do|does|did|is|are|was|were|can|could|will|would|should|may|might|if|any|has|have|am)\b/i;
 
+/** Elements whose whole content is dropped: code, chrome and controls. */
+const SKIPPED = new Set([
+  "script", "style", "noscript", "svg", "template", "iframe", "nav", "header", "footer", "form", "aside", "select", "button",
+]);
+/** Elements whose content is raw text, not markup, so it ends only at the closing tag. */
+const RAW_TEXT = new Set(["script", "style", "noscript", "template", "iframe"]);
+const BLOCKS = new Set([
+  "p", "div", "li", "ul", "ol", "dd", "dl", "section", "article", "details", "tr", "td", "th", "table",
+  "tbody", "thead", "main", "blockquote", "figure", "figcaption", "hr",
+]);
+const TAG_NAME = /^\/?\s*([a-z][a-z0-9-]{0,30})/i;
+
+/**
+ * One left-to-right pass over the page (linear time, whatever the markup):
+ * collects JSON-LD blocks, drops skipped elements, and turns the rest into
+ * text with line breaks for blocks and markers for headings, question labels
+ * and the end of bold text. A page is untrusted, so no regular expression
+ * here scans the rest of the document more than once.
+ */
+function scanPage(html: string): { jsonLd: string[]; marked: string } {
+  const lower = html.toLowerCase();
+  const jsonLd: string[] = [];
+  const out: string[] = [];
+  // The next closing tag of each skipped element, cached so an unclosed
+  // element is searched for once, not once per opening tag.
+  const nextClose = new Map<string, number>();
+  const findClose = (name: string, from: number) => {
+    const cached = nextClose.get(name);
+    if (cached !== undefined && (cached === -1 || cached >= from)) return cached;
+    const found = lower.indexOf(`</${name}`, from);
+    nextClose.set(name, found);
+    return found;
+  };
+
+  let start = 0;
+  let end = html.length;
+  // Prefer <main> when the page marks its main content.
+  const mainOpen = lower.indexOf("<main");
+  if (mainOpen !== -1) {
+    const mainClose = lower.indexOf("</main", mainOpen);
+    if (mainClose !== -1) {
+      // Keep JSON-LD from <head>, which sits outside <main>.
+      for (let at = lower.indexOf("application/ld+json"); at !== -1 && at < mainOpen; at = lower.indexOf("application/ld+json", at + 1)) {
+        const open = lower.lastIndexOf("<script", at);
+        const gt = lower.indexOf(">", at);
+        const close = gt === -1 ? -1 : lower.indexOf("</script", gt);
+        if (open !== -1 && gt !== -1 && close !== -1) jsonLd.push(html.slice(gt + 1, close));
+        if (close === -1) break;
+        at = close;
+      }
+      start = mainOpen;
+      end = mainClose;
+    }
+  }
+
+  let gtCache = -2;
+  let i = start;
+  while (i < end) {
+    const lt = html.indexOf("<", i);
+    if (lt === -1 || lt >= end) {
+      out.push(html.slice(i, end));
+      break;
+    }
+    if (lt > i) out.push(html.slice(i, lt));
+    if (html.startsWith("<!--", lt)) {
+      const close = html.indexOf("-->", lt + 4);
+      i = close === -1 ? end : close + 3;
+      continue;
+    }
+    if (gtCache !== -1 && gtCache <= lt) gtCache = html.indexOf(">", lt + 1);
+    const gt = gtCache;
+    const tag = gt === -1 || gt >= end ? null : TAG_NAME.exec(html.slice(lt + 1, Math.min(gt, lt + 40)));
+    if (!tag) {
+      // A "<" that doesn't start a tag is text.
+      out.push("<");
+      i = lt + 1;
+      continue;
+    }
+    const closing = html[lt + 1] === "/";
+    const name = tag[1].toLowerCase();
+    const attrs = lower.slice(lt + 1, gt);
+    i = gt + 1;
+
+    if (!closing && SKIPPED.has(name) && !(name === "button" && attrs.includes("aria-expanded")) && !attrs.endsWith("/")) {
+      const close = findClose(name, i);
+      if (name === "script" && attrs.includes("application/ld+json") && close !== -1) jsonLd.push(html.slice(i, close));
+      if (close === -1) {
+        if (RAW_TEXT.has(name)) break; // an unclosed script swallows the rest of the page
+        continue; // an unclosed <nav> just loses its tag
+      }
+      const closeGt = html.indexOf(">", close);
+      i = closeGt === -1 ? end : closeGt + 1;
+      out.push(" ");
+      continue;
+    }
+
+    const heading = /^h([1-6])$/.exec(name);
+    if (heading) out.push(closing ? "\n" : `\n${HEADING}${heading[1]} `);
+    else if (name === "dt" || name === "summary" || name === "button") out.push(closing ? "\n" : `\n${QUESTION} `);
+    else if ((name === "strong" || name === "b") && closing) out.push(BOLD_END);
+    else if (name === "br" || BLOCKS.has(name)) out.push("\n");
+    else out.push(" ");
+  }
+  return { jsonLd, marked: out.join("") };
+}
+
 /** The page's readable text as lines, with headings and question labels marked. */
-function pageLines(html: string): string[] {
-  let body = html
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<(script|style|noscript|svg|template|iframe|nav|header|footer|form|aside|select|button(?![^>]*aria-expanded))\b[\s\S]*?<\/\1>/gi, " ");
-  const main = body.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
-  if (main) body = main[1];
-  body = body
-    .replace(/<h([1-6])\b[^>]*>/gi, `\n${HEADING}$1 `)
-    .replace(/<\/h[1-6]>/gi, "\n")
-    .replace(/<(dt|summary|button)\b[^>]*>/gi, `\n${QUESTION} `)
-    .replace(/<\/(dt|summary|button)>/gi, "\n")
-    .replace(/<\/(strong|b)>/gi, BOLD_END)
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/?(p|div|li|ul|ol|dd|dl|section|article|details|tr|td|th|table|tbody|thead|main|blockquote|figure|figcaption|hr)\b[^>]*>/gi, "\n")
-    .replace(/<[^>]*>/g, " ");
-  return decodeEntities(body)
+function pageLines(marked: string): string[] {
+  return decodeEntities(marked)
     .split("\n")
     .flatMap((line) => {
       // "<p><strong>What time is pickup?</strong> Pickup is at 4.</p>"
@@ -437,7 +530,7 @@ function pageLines(html: string): string[] {
       if (inline) return [`${QUESTION} ${inline[1]}`, inline[2]];
       return [line];
     })
-    .map((line) => line.replace(/\u0003/g, " ").replace(/[ \t ]+/g, " ").trim())
+    .map((line) => line.replace(/\u0003/g, " ").replace(/[ \t\u00a0]+/g, " ").trim())
     .filter((line) => line.replace(/^\u0001[HQ]\d?\s*/, "").length > 0);
 }
 
@@ -450,14 +543,15 @@ function pageLines(html: string): string[] {
  * as "Pickup" / "What to bring" rather than as questions).
  */
 export function extractFaqEntries(html: string): ImportedEntry[] {
-  let pairs = extractJsonLd(html);
+  const page = scanPage(html);
+  let pairs = extractJsonLd(page.jsonLd);
 
   if (pairs.length < 3) {
     const questions: Array<{ title: string; content: string[] }> = [];
     const sections: Array<{ title: string; level: number; content: string[] }> = [];
     let open: { content: string[] } | null = null;
 
-    for (const raw of pageLines(html)) {
+    for (const raw of pageLines(page.marked)) {
       const heading = raw.match(/^\u0001H([1-6])\s*(.*)$/);
       const label = raw.match(/^\u0001Q\s*(.*)$/);
       const text = (heading?.[2] ?? label?.[1] ?? raw).trim();

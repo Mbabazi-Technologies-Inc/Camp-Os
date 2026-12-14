@@ -245,3 +245,20 @@ test("a stalled DNS lookup ends at the import deadline", async () => {
   assert.ok(Date.now() - started < 2000);
   clearTimeout(keepAlive);
 });
+
+test("extraction stays linear on hostile markup", () => {
+  for (const hostile of [
+    "<script>".repeat(60_000),
+    "<nav>".repeat(100_000),
+    "<h1".repeat(200_000),
+    "<".repeat(1_000_000),
+    "<main".repeat(100_000),
+    "<!--".repeat(100_000),
+    "&" + "a".repeat(500_000),
+    `<script type="application/ld+json">`.repeat(20_000),
+  ]) {
+    const started = Date.now();
+    extractFaqEntries(hostile);
+    assert.ok(Date.now() - started < 1500, `${hostile.slice(0, 20)}… took ${Date.now() - started} ms`);
+  }
+});
