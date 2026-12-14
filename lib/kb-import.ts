@@ -1,0 +1,608 @@
+// Knowledge-base import from a camp's public FAQ web page (issue #13).
+//
+// A director pastes one URL. The server fetches the page (public internet
+// only, with size and time limits), pulls out question-and-answer pairs and
+// shows them as proposed entries. Nothing is saved until the director reviews
+// them. This module has no Next or Supabase imports so it can be unit-tested.
+
+import { lookup as dnsLookup } from "node:dns/promises";
+import http from "node:http";
+import https from "node:https";
+import { isIP } from "node:net";
+import { Readable } from "node:stream";
+import type { KnowledgeCategory } from "@/lib/supabase/database.types";
+
+export interface ImportedEntry {
+  title: string;
+  content: string;
+  category: KnowledgeCategory;
+}
+
+export const IMPORT_LIMITS = {
+  /** Largest page we'll read, in bytes. A long FAQ page is 100-300 KB. */
+  maxBytes: 1_500_000,
+  /** Whole fetch, including redirects. */
+  timeoutMs: 8_000,
+  maxRedirects: 3,
+  maxEntries: 60,
+  maxTitleChars: 160,
+  maxContentChars: 1_500,
+} as const;
+
+export type UrlCheck = { ok: true; url: URL } | { ok: false; error: string };
+
+const BLOCKED_HOST_SUFFIXES = [".localhost", ".local", ".internal", ".lan", ".home", ".corp", ".intranet"];
+
+/**
+ * Checks a pasted URL before anything is fetched: http(s) only, no user
+ * name or password, the usual ports, and not a private or local host.
+ * A bare domain ("campbigcanoe.ca/faq") is read as https.
+ */
+export function checkImportUrl(raw: string): UrlCheck {
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: false, error: "Paste the address of your FAQ page." };
+  let url: URL;
+  try {
+    url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`);
+  } catch {
+    return { ok: false, error: "That doesn't look like a web address." };
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    return { ok: false, error: "Only http and https web pages can be imported." };
+  }
+  if (url.username || url.password) {
+    return { ok: false, error: "Web addresses with a user name or password can't be imported." };
+  }
+  if (url.port && url.port !== "80" && url.port !== "443") {
+    return { ok: false, error: "Only pages on the standard web ports can be imported." };
+  }
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (
+    host === "localhost" ||
+    (!host.includes(".") && !isIP(host)) ||
+    BLOCKED_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix))
+  ) {
+    return { ok: false, error: "Only public web pages can be imported." };
+  }
+  if (isIP(host) && isPrivateAddress(host)) {
+    return { ok: false, error: "Only public web pages can be imported." };
+  }
+  return { ok: true, url };
+}
+
+function ipv4ToInt(ip: string): number {
+  return ip.split(".").reduce((acc, part) => (acc << 8) + Number(part), 0) >>> 0;
+}
+
+const PRIVATE_V4: Array<[string, number]> = [
+  ["0.0.0.0", 8],
+  ["10.0.0.0", 8],
+  ["100.64.0.0", 10],
+  ["127.0.0.0", 8],
+  ["169.254.0.0", 16],
+  ["172.16.0.0", 12],
+  ["192.0.0.0", 24],
+  ["192.168.0.0", 16],
+  ["198.18.0.0", 15],
+  ["224.0.0.0", 3], // multicast and reserved, through 255.255.255.255
+];
+
+/** The 16 bytes of an IPv6 address, or null if it can't be read. */
+function ipv6Bytes(ip: string): number[] | null {
+  let text = ip.toLowerCase().split("%")[0];
+  const v4 = text.match(/(\d+\.\d+\.\d+\.\d+)$/);
+  if (v4) {
+    const n = ipv4ToInt(v4[1]);
+    text = text.slice(0, -v4[1].length) + `${(n >>> 16).toString(16)}:${(n & 0xffff).toString(16)}`;
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 0) return null;
+  const groups = [...head, ...Array(halves.length === 2 ? missing : 0).fill("0"), ...tail];
+  const bytes: number[] = [];
+  for (const group of groups) {
+    if (!/^[0-9a-f]{1,4}$/.test(group)) return null;
+    const value = parseInt(group, 16);
+    bytes.push(value >> 8, value & 0xff);
+  }
+  return bytes;
+}
+
+/** True for loopback, private, link-local, carrier-grade NAT and reserved addresses. */
+export function isPrivateAddress(ip: string): boolean {
+  const version = isIP(ip);
+  if (version === 4) {
+    const n = ipv4ToInt(ip);
+    return PRIVATE_V4.some(([base, bits]) => {
+      const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0;
+      return (n & mask) === (ipv4ToInt(base) & mask);
+    });
+  }
+  if (version === 6) {
+    const bytes = ipv6Bytes(ip);
+    if (!bytes) return true;
+    const zeros = (from: number, to: number) => bytes.slice(from, to).every((b) => b === 0);
+    const embeddedV4 = bytes.slice(12).join(".");
+    // ::ffff:a.b.c.d, however it is written ("::ffff:7f00:1" is 127.0.0.1).
+    if (zeros(0, 10) && bytes[10] === 0xff && bytes[11] === 0xff) return isPrivateAddress(embeddedV4);
+    // ::, ::1 and the old IPv4-compatible ::a.b.c.d form.
+    if (zeros(0, 12)) return true;
+    // 64:ff9b::/96, the NAT64 prefix, reaches the embedded IPv4 address.
+    if (bytes[0] === 0x00 && bytes[1] === 0x64 && bytes[2] === 0xff && bytes[3] === 0x9b && zeros(4, 12)) {
+      return isPrivateAddress(embeddedV4);
+    }
+    // fc00::/7 unique local, fe80::/10 link-local, ff00::/8 multicast.
+    return (bytes[0] & 0xfe) === 0xfc || (bytes[0] === 0xfe && (bytes[1] & 0xc0) === 0x80) || bytes[0] === 0xff;
+  }
+  return true; // not an IP at all: refuse rather than guess
+}
+
+export type LookupFn = (host: string) => Promise<string[]>;
+
+const defaultLookup: LookupFn = async (host) =>
+  (await dnsLookup(host, { all: true, verbatim: true })).map((a) => a.address);
+
+export class ImportError extends Error {}
+
+const PRIVATE_HOST_MESSAGE = "Only public web pages can be imported.";
+
+type LookupCallback = (
+  err: NodeJS.ErrnoException | null,
+  address?: string | Array<{ address: string; family: number }>,
+  family?: number
+) => void;
+
+/**
+ * A `lookup` for Node's http/https that resolves the host itself and refuses
+ * the connection if any address is private. Because the socket connects to
+ * the address this returns, a DNS answer can't change between the check and
+ * the connection (DNS rebinding).
+ */
+export function createSafeLookup(resolve: LookupFn = defaultLookup) {
+  return (hostname: string, options: unknown, callback: LookupCallback) => {
+    const wantsAll = typeof options === "object" && options !== null && (options as { all?: boolean }).all;
+    resolve(hostname).then(
+      (addresses) => {
+        if (addresses.length === 0 || addresses.some(isPrivateAddress)) {
+          callback(new ImportError(PRIVATE_HOST_MESSAGE));
+        } else if (wantsAll) {
+          callback(null, addresses.map((address) => ({ address, family: isIP(address) })));
+        } else {
+          callback(null, addresses[0], isIP(addresses[0]));
+        }
+      },
+      (error: NodeJS.ErrnoException) => callback(error)
+    );
+  };
+}
+
+export type Transport = (
+  url: string,
+  init: { signal: AbortSignal; headers: Record<string, string> }
+) => Promise<Response>;
+
+/** GET over Node's http/https, connecting only to addresses the safe lookup allowed. */
+export function createSafeTransport(resolve: LookupFn = defaultLookup): Transport {
+  const lookup = createSafeLookup(resolve);
+  return (url, init) =>
+    new Promise((resolvePromise, reject) => {
+      const target = new URL(url);
+      const client = target.protocol === "https:" ? https : http;
+      const request = client.request(
+        target,
+        { method: "GET", headers: init.headers, signal: init.signal, lookup: lookup as never },
+        (res) => {
+          const status = res.statusCode ?? 0;
+          // Response only accepts 200-599; anything else is a broken server.
+          if (status < 100 || status > 599) {
+            res.resume();
+            reject(new ImportError(`That page didn't load (the website answered ${status}).`));
+            return;
+          }
+          try {
+            const headers = new Headers();
+            for (const [key, value] of Object.entries(res.headers)) {
+              if (value !== undefined) headers.set(key, Array.isArray(value) ? value.join(", ") : String(value));
+            }
+            const noBody = status < 200 || status === 204 || status === 205 || status === 304 || (status >= 300 && status < 400);
+            if (noBody) res.resume();
+            resolvePromise(
+              new Response(noBody ? null : (Readable.toWeb(res) as ReadableStream<Uint8Array>), {
+                status: Math.max(status, 200),
+                headers,
+              })
+            );
+          } catch {
+            res.destroy();
+            reject(new ImportError("We couldn't read that page. Try again, or add entries by hand."));
+          }
+        }
+      );
+      request.on("error", reject);
+      // A "101 Switching Protocols" answer skips the response callback; refuse it.
+      request.on("upgrade", (_res, socket) => {
+        socket.destroy();
+        reject(new ImportError("That address isn't a web page."));
+      });
+      // Anything else that closes the connection without a response.
+      request.on("close", () => reject(new ImportError("We couldn't load that page. Check the address and try again.")));
+      request.end();
+    });
+}
+
+/**
+ * Fetches a public web page as text. Every hop (including redirects) is
+ * checked again, every address the host resolves to must be public, and the
+ * connection itself goes only to a checked address.
+ */
+export async function fetchFaqPage(
+  rawUrl: string,
+  options: { transport?: Transport; lookup?: LookupFn; timeoutMs?: number } = {}
+): Promise<{ html: string; finalUrl: string }> {
+  const lookup = options.lookup ?? defaultLookup;
+  const transport = options.transport ?? createSafeTransport(lookup);
+  const signal = AbortSignal.timeout(options.timeoutMs ?? IMPORT_LIMITS.timeoutMs);
+
+  let current = rawUrl;
+  for (let hop = 0; hop <= IMPORT_LIMITS.maxRedirects; hop++) {
+    const check = checkImportUrl(current);
+    if (!check.ok) throw new ImportError(check.error);
+    const host = check.url.hostname.replace(/^\[|\]$/g, "");
+    if (!isIP(host)) {
+      let addresses: string[];
+      try {
+        addresses = await withDeadline(lookup(host), signal);
+      } catch (error) {
+        if (error instanceof ImportError) throw error;
+        throw new ImportError("We couldn't find that website. Check the address and try again.");
+      }
+      if (addresses.length === 0 || addresses.some(isPrivateAddress)) {
+        throw new ImportError(PRIVATE_HOST_MESSAGE);
+      }
+    }
+
+    let response: Response;
+    try {
+      // Raced against the deadline too, so no transport can outlive it.
+      response = await withDeadline(transport(check.url.toString(), {
+        signal,
+        headers: { accept: "text/html,application/xhtml+xml", "accept-encoding": "identity" },
+      }), signal);
+    } catch (error) {
+      if (error instanceof ImportError) throw error;
+      if ((error as Error)?.name === "TimeoutError" || (error as Error)?.name === "AbortError") {
+        throw new ImportError(TIMEOUT_MESSAGE);
+      }
+      throw new ImportError("We couldn't load that page. Check the address and try again.");
+    }
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
+      if (!location) throw new ImportError("That page redirects somewhere we can't follow.");
+      current = new URL(location, check.url).toString();
+      continue;
+    }
+    if (!response.ok) {
+      throw new ImportError(`That page didn't load (the website answered ${response.status}).`);
+    }
+    const type = response.headers.get("content-type") ?? "";
+    if (!/text\/html|application\/xhtml\+xml/i.test(type)) {
+      throw new ImportError("That address isn't a web page. PDF handbooks are coming separately.");
+    }
+    const declared = Number(response.headers.get("content-length") ?? "0");
+    if (declared > IMPORT_LIMITS.maxBytes) throw new ImportError("That page is too large to import.");
+    const html = await readLimited(response, IMPORT_LIMITS.maxBytes);
+    return { html, finalUrl: check.url.toString() };
+  }
+  throw new ImportError("That page redirects too many times.");
+}
+
+const TIMEOUT_MESSAGE = "That page took too long to load. Try again, or add entries by hand.";
+
+/** Settles with the promise, or rejects once the import's overall deadline passes. */
+function withDeadline<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(new ImportError(TIMEOUT_MESSAGE));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new ImportError(TIMEOUT_MESSAGE));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      }
+    );
+  });
+}
+
+async function readLimited(response: Response, maxBytes: number): Promise<string> {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new ImportError("That page is too large to import.");
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder("utf-8").decode(Buffer.concat(chunks));
+}
+
+// ---------------------------------------------------------------------------
+// Extraction
+// ---------------------------------------------------------------------------
+
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "'", lsquo: "'",
+  rdquo: '"', ldquo: '"', ndash: "–", mdash: "—", hellip: "…", eacute: "é", egrave: "è",
+  agrave: "à", ccedil: "ç", copy: "©", reg: "®", trade: "™", bull: "•", middot: "·",
+};
+
+export function decodeEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{1,10});/gi, (match, code: string) => {
+    if (code[0] === "#") {
+      const n = code[1] === "x" || code[1] === "X" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : match;
+    }
+    return NAMED_ENTITIES[code.toLowerCase()] ?? match;
+  });
+}
+
+/** Plain text of a small HTML fragment (a JSON-LD answer). */
+function stripTags(html: string): string {
+  return decodeEntities(scanPage(html).marked.replace(/[\u0001-\u0003]H?\d?/g, " ")).replace(/\s+/g, " ").trim();
+}
+
+const CATEGORY_RULES: Array<[KnowledgeCategory, RegExp]> = [
+  ["pickup_times", /\b(pick ?-?up|drop ?-?off|sign[- ]?(in|out)|check[- ]?(in|out)|arriv\w*|depart\w*|bus(es)?|transportation|shuttle|what time)\b/i],
+  ["rules", /\b(phones?|devices?|technology|electronics?|smartwatch\w*|rules?|behaviou?r|visit\w*|mail|letters?|care packages?|candy|cabin requests?|bunk\w*|homesick\w*)\b/i],
+  ["packing_list", /\b(pack(ing)?|bring|luggage|clothing|clothes|what to wear|sleeping bag|label)\b/i],
+  ["policy", /\b(refunds?|cancel\w*|payments?|fees?|cost|price|discounts?|deposits?|balance|medic\w*|nurse|doctor|allerg\w*|epipen|diet\w*|insurance|subsid\w*|bursar\w*|scholarships?|financial|policy|policies|tax receipts?)\b/i],
+];
+
+/** A best guess; the director can change it before saving. */
+export function guessCategory(title: string, content = ""): KnowledgeCategory {
+  for (const [category, re] of CATEGORY_RULES) if (re.test(title)) return category;
+  for (const [category, re] of CATEGORY_RULES) if (re.test(content)) return category;
+  return "other";
+}
+
+function clip(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const sentenceEnd = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("? "), cut.lastIndexOf("! "));
+  return (sentenceEnd > max * 0.5 ? cut.slice(0, sentenceEnd + 1) : cut.replace(/\s+\S*$/, "")) + " …";
+}
+
+/** schema.org FAQPage markup, which many CMS FAQ plugins add. */
+function extractJsonLd(blocks: string[]): Array<{ title: string; content: string }> {
+  const pairs: Array<{ title: string; content: string }> = [];
+  const visit = (node: unknown, depth: number): void => {
+    if (depth > 20) return;
+    if (Array.isArray(node)) return node.forEach((child) => visit(child, depth + 1));
+    if (!node || typeof node !== "object") return;
+    const obj = node as Record<string, unknown>;
+    const type = obj["@type"];
+    const isQuestion = type === "Question" || (Array.isArray(type) && type.includes("Question"));
+    if (isQuestion && typeof obj.name === "string") {
+      const answer = obj.acceptedAnswer as Record<string, unknown> | Array<Record<string, unknown>> | undefined;
+      const first = Array.isArray(answer) ? answer[0] : answer;
+      const text = typeof first?.text === "string" ? first.text : "";
+      if (text) pairs.push({ title: stripTags(obj.name), content: stripTags(text) });
+      return;
+    }
+    for (const value of Object.values(obj)) if (value && typeof value === "object") visit(value, depth + 1);
+  };
+  for (const json of blocks) {
+    try {
+      visit(JSON.parse(json), 0);
+    } catch {
+      // Malformed JSON-LD is common; fall back to the page text.
+    }
+  }
+  return pairs;
+}
+
+const HEADING = "\u0001H";
+const QUESTION = "\u0001Q";
+const BOLD_END = "\u0003";
+
+/** Opening words of a question written without a heading or label. */
+const QUESTION_START =
+  /^(how|what|when|where|why|who|which|whom|whose|do|does|did|is|are|was|were|can|could|will|would|should|may|might|if|any|has|have|am)\b/i;
+
+/** Elements whose whole content is dropped: code, chrome and controls. */
+const SKIPPED = new Set([
+  "script", "style", "noscript", "svg", "template", "iframe", "nav", "header", "footer", "form", "aside", "select", "button",
+]);
+/** Elements whose content is raw text, not markup, so it ends only at the closing tag. */
+const RAW_TEXT = new Set(["script", "style", "noscript", "template", "iframe"]);
+const BLOCKS = new Set([
+  "p", "div", "li", "ul", "ol", "dd", "dl", "section", "article", "details", "tr", "td", "th", "table",
+  "tbody", "thead", "main", "blockquote", "figure", "figcaption", "hr",
+]);
+const TAG_NAME = /^\/?\s*([a-z][a-z0-9-]{0,30})/i;
+
+/**
+ * One left-to-right pass over the page (linear time, whatever the markup):
+ * collects JSON-LD blocks, drops skipped elements, and turns the rest into
+ * text with line breaks for blocks and markers for headings, question labels
+ * and the end of bold text. A page is untrusted, so no regular expression
+ * here scans the rest of the document more than once.
+ */
+function scanPage(html: string): { jsonLd: string[]; marked: string } {
+  // ASCII-only case folding keeps every offset in step with the original
+  // (toLowerCase turns "İ" into two code units).
+  const lower = html.replace(/[A-Z]+/g, (run) => run.toLowerCase());
+  const jsonLd: string[] = [];
+  const out: string[] = [];
+  // The next closing tag of each skipped element, cached so an unclosed
+  // element is searched for once, not once per opening tag.
+  const nextClose = new Map<string, number>();
+  const findClose = (name: string, from: number) => {
+    const cached = nextClose.get(name);
+    if (cached !== undefined && (cached === -1 || cached >= from)) return cached;
+    const found = lower.indexOf(`</${name}`, from);
+    nextClose.set(name, found);
+    return found;
+  };
+
+  let gtCache = -2;
+  // Tokenize html[from, to). With emit false, only JSON-LD is collected (the
+  // <head> before <main>). Both caches only move forward, so walking the
+  // ranges in order keeps the whole scan linear.
+  const walk = (from: number, to: number, emit: boolean) => {
+    const push = (text: string) => {
+      if (emit) out.push(text);
+    };
+    let i = from;
+    while (i < to) {
+      const lt = html.indexOf("<", i);
+      if (lt === -1 || lt >= to) {
+        push(html.slice(i, to));
+        return;
+      }
+      if (lt > i) push(html.slice(i, lt));
+      if (html.startsWith("<!--", lt)) {
+        const close = html.indexOf("-->", lt + 4);
+        i = close === -1 ? to : close + 3;
+        continue;
+      }
+      if (gtCache !== -1 && gtCache <= lt) gtCache = html.indexOf(">", lt + 1);
+      const gt = gtCache;
+      const tag = gt === -1 || gt >= to ? null : TAG_NAME.exec(html.slice(lt + 1, Math.min(gt, lt + 40)));
+      if (!tag) {
+        // A "<" that doesn't start a tag is text.
+        push("<");
+        i = lt + 1;
+        continue;
+      }
+      const closing = html[lt + 1] === "/";
+      const name = tag[1].toLowerCase();
+      const attrs = lower.slice(lt + 1, gt);
+      i = gt + 1;
+
+      if (!closing && SKIPPED.has(name) && !(name === "button" && attrs.includes("aria-expanded")) && !attrs.endsWith("/")) {
+        const close = findClose(name, i);
+        if (name === "script" && attrs.includes("application/ld+json") && close !== -1) jsonLd.push(html.slice(i, close));
+        if (close === -1) {
+          if (RAW_TEXT.has(name)) return; // an unclosed script swallows the rest
+          continue; // an unclosed <nav> just loses its tag
+        }
+        const closeGt = html.indexOf(">", close);
+        i = closeGt === -1 ? to : closeGt + 1;
+        push(" ");
+        continue;
+      }
+
+      if (!emit) continue;
+      const heading = /^h([1-6])$/.exec(name);
+      if (heading) out.push(closing ? "\n" : `\n${HEADING}${heading[1]} `);
+      else if (name === "dt" || name === "summary" || name === "button") out.push(closing ? "\n" : `\n${QUESTION} `);
+      else if ((name === "strong" || name === "b") && closing) out.push(BOLD_END);
+      else if (name === "br" || BLOCKS.has(name)) out.push("\n");
+      else out.push(" ");
+    }
+  };
+
+  // Prefer <main> when the page marks its main content; JSON-LD before or
+  // after it (in <head>, or at the end of <body>) is still collected.
+  const mainOpen = lower.indexOf("<main");
+  const mainClose = mainOpen === -1 ? -1 : lower.indexOf("</main", mainOpen);
+  if (mainClose !== -1) {
+    walk(0, mainOpen, false);
+    walk(mainOpen, mainClose, true);
+    walk(mainClose, html.length, false);
+  } else {
+    walk(0, html.length, true);
+  }
+  return { jsonLd, marked: out.join("") };
+}
+
+/** The page's readable text as lines, with headings and question labels marked. */
+function pageLines(marked: string): string[] {
+  return decodeEntities(marked)
+    .split("\n")
+    .flatMap((line) => {
+      // "<p><strong>What time is pickup?</strong> Pickup is at 4.</p>"
+      const inline = line.match(/^([^\u0001\u0003]{3,200}\?)\s*\u0003\s*(\S[\s\S]*)$/);
+      if (inline) return [`${QUESTION} ${inline[1]}`, inline[2]];
+      return [line];
+    })
+    .map((line) => line.replace(/\u0003/g, " ").replace(/[ \t\u00a0]+/g, " ").trim())
+    .filter((line) => line.replace(/^\u0001[HQ]\d?\s*/, "").length > 0);
+}
+
+/**
+ * Pulls question-and-answer pairs from a FAQ page. Uses schema.org FAQPage
+ * markup when present; otherwise questions are headings, <dt>/<summary>
+ * labels, bold lead-ins or short lines ending in "?", and the answer is the
+ * text up to the next question or heading. When a page has fewer than three
+ * questions, its headed sections are offered instead (an info page laid out
+ * as "Pickup" / "What to bring" rather than as questions).
+ */
+export function extractFaqEntries(html: string): ImportedEntry[] {
+  const page = scanPage(html);
+  let pairs = extractJsonLd(page.jsonLd);
+
+  if (pairs.length < 3) {
+    const questions: Array<{ title: string; content: string[] }> = [];
+    const sections: Array<{ title: string; level: number; content: string[] }> = [];
+    let open: { content: string[] } | null = null;
+
+    for (const raw of pageLines(page.marked)) {
+      const heading = raw.match(/^\u0001H([1-6])\s*(.*)$/);
+      const label = raw.match(/^\u0001Q\s*(.*)$/);
+      const text = (heading?.[2] ?? label?.[1] ?? raw).trim();
+      const looksLikeQuestion = text.endsWith("?") && text.length <= 200 && QUESTION_START.test(text);
+
+      if ((heading && text.endsWith("?")) || label || (!heading && looksLikeQuestion)) {
+        const q = { title: text, content: [] as string[] };
+        questions.push(q);
+        open = q;
+      } else if (heading) {
+        const s = { title: text, level: Number(heading[1]), content: [] as string[] };
+        sections.push(s);
+        open = Number(heading[1]) >= 2 ? s : null;
+      } else if (open) {
+        open.content.push(text);
+      }
+    }
+
+    const asPairs = (items: Array<{ title: string; content: string[] }>) =>
+      items
+        .map((item) => ({ title: item.title, content: item.content.join("\n").trim() }))
+        .filter((p) => p.content.length > 0);
+
+    const fromQuestions = asPairs(questions);
+    pairs = fromQuestions.length >= Math.max(3, pairs.length)
+      ? fromQuestions
+      : pairs.length > 0
+        ? pairs
+        : [...fromQuestions, ...asPairs(sections.filter((s) => s.level >= 2 && s.level <= 4)).filter((p) => p.content.length >= 40)];
+  }
+
+  const seen = new Set<string>();
+  const entries: ImportedEntry[] = [];
+  for (const pair of pairs) {
+    const title = clip(pair.title.replace(/^(q|question)\s*[:.)-]\s*/i, ""), IMPORT_LIMITS.maxTitleChars);
+    const content = clip(pair.content.replace(/^(a|answer)\s*[:.)-]\s*/i, ""), IMPORT_LIMITS.maxContentChars);
+    const key = title.toLowerCase();
+    if (!title || !content || seen.has(key)) continue;
+    seen.add(key);
+    entries.push({ title, content, category: guessCategory(title, content) });
+    if (entries.length >= IMPORT_LIMITS.maxEntries) break;
+  }
+  return entries;
+}

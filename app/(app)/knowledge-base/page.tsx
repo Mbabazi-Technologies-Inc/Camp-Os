@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BookOpen as BookOpenIcon } from "lucide-react";
+import { BookOpen as BookOpenIcon, Link2 as Link2Icon } from "lucide-react";
+import { LinkButton } from "@/components/ui/Button";
 import { createClient } from "@/lib/supabase/server";
 import { createKnowledgeEntry, addStarterPack } from "./actions";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -41,6 +42,12 @@ export default async function KnowledgeBasePage() {
       <PageHeader icon={BookOpenIcon} eyebrow="Camp knowledge"
         title="Knowledge base"
         description="The facts the AI is allowed to use when drafting replies - rules, pickup times, packing lists, and policies."
+        action={
+          <LinkButton href="/knowledge-base/import" variant="secondary">
+            <Link2Icon size={16} aria-hidden />
+            Import from FAQ page
+          </LinkButton>
+        }
       />
 
       <AddPanel label="New entry">
@@ -81,7 +88,7 @@ export default async function KnowledgeBasePage() {
         <Card>
           <EmptyState
             title="Your knowledge base is empty"
-            description="Start from 10 common camp policies (pickup, packing, medication, refunds...) and edit them to match your camp - or add entries one by one above."
+            description="Import the answers from your camp's FAQ page, start from 10 common camp policies (pickup, packing, medication, refunds...) and edit them to match your camp, or add entries one by one above."
             action={
               <form action={addStarterPack}>
                 <SubmitButton pendingText="Adding starter pack...">
