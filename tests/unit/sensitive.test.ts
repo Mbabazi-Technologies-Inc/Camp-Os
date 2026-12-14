@@ -1,0 +1,281 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  SENSITIVE_HOLDING_DRAFT,
+  SENSITIVE_LABEL,
+  isPersonal,
+  scanEmail,
+  passesLuhn,
+  scanForSensitiveContent,
+} from "../../lib/ai/sensitive";
+import { analyzeAndDraftEmail } from "../../lib/ai/email";
+
+test("a child's own medical details are tier 1", () => {
+  for (const text of [
+    "Sam has a severe peanut allergy and carries an EpiPen.",
+    "Please make sure Ava takes her medication at lunch.",
+    "He was diagnosed with epilepsy last spring.",
+    "Maya's inhaler is in the front pocket of her bag.",
+    "Jordan injured his wrist at soccer on Saturday.",
+    "My son Sam has asthma.",
+    "My daughter Ava has a fever of 104 and is vomiting.",
+    "Leo was diagnosed with ADHD and gets anxious at night.",
+    "She broke her arm last week and has a cast.",
+  ]) {
+    assert.deepEqual(scanForSensitiveContent(text).kinds, ["medical"], text);
+  }
+});
+
+test("payment details are flagged", () => {
+  assert.ok(passesLuhn("4111111111111111"));
+  assert.ok(!passesLuhn("4111111111111112"));
+  for (const text of [
+    "You can charge my card 4111 1111 1111 1111, exp 04/28.",
+    "Please charge 4111 1111 1111 1111 12/28.",
+    "Please charge 4111  1111  1111  1111, exp 12/28.",
+    "Please charge 4111\u00A01111\u00A01111\u00A01111, exp 12/28.",
+    "Card 4111-1111-1111-1111-1228 thanks",
+    "41111111111111111228",
+    "My bank account number is 1234567 and the transit number is 00123.",
+    "Here's the card number and CVV for the deposit.",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).kinds.includes("payment"), text);
+  }
+});
+
+test("specific incidents are tier 1", () => {
+  for (const text of [
+    "I heard there was an incident in Cabin 4 last night.",
+    "My son says he was bullied by two older campers.",
+    "Why was Leo sent home early?",
+    "There was a fight in the dining hall last night.",
+    "Were the police called?",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).kinds.includes("incident"), text);
+  }
+});
+
+test("everyday questions are not flagged", () => {
+  for (const text of [
+    "Can my son add the August session? The registration link looks broken.",
+    "Hi, I need to pick up Sam at 1pm on Friday for a dentist appointment. Who do I check out with?",
+    "What time does the bus leave on Sunday, and what should she pack?",
+    "Can I get a receipt for last week's payment? Order 20261112.",
+    "Is there a sibling discount for the August session?",
+  ]) {
+    assert.equal(scanForSensitiveContent(text).sensitive, false, text);
+  }
+});
+
+test("general policy questions are tier 2: drafted normally, topic noted", () => {
+  for (const [text, kind] of [
+    ["How is medication handled at camp?", "medical"],
+    ["Do campers need to bring their EpiPen?", "medical"],
+    ["Is the kitchen nut-free, or how do you manage allergies?", "medical"],
+    ["Is there a nurse on site for injuries?", "medical"],
+    ["What is your bullying policy?", "incident"],
+    ["I have a question about how medication is handled at camp.", "medical"],
+    ["I'm writing to ask whether campers can bring an EpiPen.", "medical"],
+    ["If they have allergies, how does the kitchen handle it?", "medical"],
+    ["My question is about your medication policy.", "medical"],
+    ["How are allergies, medication, and injuries handled at camp?", "medical"],
+    ["Regarding medication, how is it stored?", "medical"],
+    ["We have a question about how allergies are handled.", "medical"],
+    ["We'd like to know how medication is stored at camp.", "medical"],
+    ["Do campers carry their inhaler, or does the Nurse keep them? If they need one at night, who helps?", "medical"],
+    ["i'm wondering how medication is handled at camp.", "medical"],
+    ["I need to know how allergies are handled in the kitchen.", "medical"],
+    ["How do you handle discipline at camp?", "incident"],
+  ] as const) {
+    const scan = scanForSensitiveContent(text);
+    assert.equal(scan.sensitive, false, text);
+    assert.deepEqual(scan.kinds, [], text);
+    assert.deepEqual(scan.policyTopics, [kind], text);
+  }
+});
+
+test("a policy question turns tier 1 once it names a child", () => {
+  for (const text of [
+    "My daughter has a peanut allergy. Is the kitchen nut-free?",
+    "Can my son keep his inhaler in the cabin?",
+    "Ava's medication: how is it handled?",
+    "Ava\u2019s medication is methylphenidate, 10mg daily.",
+    "I'm just allergic to peanuts.",
+    "I have been trying to manage diabetes.",
+    "Regarding Alex: they have asthma and carry an inhaler.",
+    "My asthma is controlled with an inhaler.",
+    "We both have asthma and need inhalers.",
+    "Allergies: peanuts (anaphylaxis). Medication: cetirizine 10mg daily.",
+    "Severe peanut allergy, carries an EpiPen.",
+    "Allergies: peanuts (anaphylaxis), medication: cetirizine 10mg daily; is this okay?",
+    "Medication: cetirizine 10mg daily, please ask the nurse to store it.",
+    "Two puffs of salbutamol before swimming, is that allowed?",
+    "Has asthma and uses an inhaler.",
+    "Is allergic to peanuts.",
+    "Peanut allergy, is the kitchen nut-free?",
+    "We have two campers with severe peanut allergies: Alex and Sam.",
+    "My diabetes requires insulin twice daily.",
+    "My anxiety has been getting worse.",
+    "Quick note about Jordan. They have a peanut allergy.",
+    "i have asthma.",
+    "i'm allergic to peanuts.",
+    "im writing because i have epilepsy.",
+    "I\u2019m allergic to bee stings and will be at family camp. Is there a nurse?",
+    "I have a question: I have asthma, can I bring my inhaler to family camp?",
+    "I have diabetes and will be at family camp. Can I keep insulin in the fridge?",
+    "Quick question about the EpiPen policy, our youngest boy carries one.",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).sensitive, text);
+  }
+});
+
+test("payment numbers are tier 1 even in a general-sounding email", () => {
+  const scan = scanForSensitiveContent("How do refunds work? Card 4111 1111 1111 1111 if needed.");
+  assert.ok(scan.sensitive);
+  assert.deepEqual(scan.kinds, ["payment"]);
+});
+
+test("isPersonal ignores capitalised words that are not names", () => {
+  assert.equal(isPersonal("How is medication handled? Is Camp nut-free? What is the Nurse schedule?"), false);
+  assert.equal(isPersonal("Sam has a cold."), true);
+  assert.equal(isPersonal("Why was Leo upset?"), true);
+});
+
+test("a topic-label subject doesn't turn a policy question into tier 1", () => {
+  const scan = scanEmail({ subject: "Medication storage", body: "How is medication handled at camp?" });
+  assert.equal(scan.sensitive, false);
+  assert.deepEqual(scan.policyTopics, ["medical"]);
+  assert.ok(scanEmail({ subject: "Ava's EpiPen", body: "How is it stored?" }).sensitive);
+  assert.ok(scanEmail({ subject: "Cetirizine 10mg", body: "Is this okay?" }).sensitive);
+  assert.ok(scanEmail({ subject: "Allergies: peanuts (anaphylaxis)", body: "Please update the form." }).sensitive);
+  assert.ok(scanEmail({ subject: "Severe peanut allergy", body: "Please update the form." }).sensitive);
+  assert.equal(scanEmail({ subject: "Re: Allergy policy question", body: "Is the kitchen nut-free?" }).sensitive, false);
+});
+
+test("subject and director instructions are scanned too", () => {
+  assert.ok(scanForSensitiveContent("Allergy form for my son", "See attached.").sensitive);
+  assert.ok(scanForSensitiveContent(null, "Quick question", "Mention her medication").sensitive);
+});
+
+test("a sensitive email never reaches the model, even with an API key set", async () => {
+  const previous = process.env.OPENAI_API_KEY;
+  // A key that would fail if the OpenAI client were ever called.
+  process.env.OPENAI_API_KEY = "sk-test-guard-should-prevent-this-call";
+  try {
+    const analysis = await analyzeAndDraftEmail({
+      originalEmail: "Sam has a nut allergy and needs his EpiPen with him on the hike.",
+      senderName: "Jordan Parker",
+      subject: "Hike on Thursday",
+      knowledgeBase: [],
+    });
+    assert.deepEqual(analysis.sensitive, ["medical"]);
+    assert.equal(analysis.category, "medical");
+    assert.equal(analysis.urgency, "high");
+    assert.ok(analysis.summary.startsWith(SENSITIVE_LABEL));
+    assert.equal(analysis.draft, SENSITIVE_HOLDING_DRAFT);
+    assert.ok(!analysis.draft.toLowerCase().includes("allergy"));
+    assert.match(analysis.suggested_task?.title ?? "", /Jordan Parker/);
+  } finally {
+    if (previous === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previous;
+  }
+});
+
+test("ordinary emails still get a normal draft in demo mode", async () => {
+  const previous = process.env.OPENAI_API_KEY;
+  delete process.env.OPENAI_API_KEY;
+  try {
+    const analysis = await analyzeAndDraftEmail({
+      originalEmail: "What time does the bus leave on Sunday?",
+      knowledgeBase: [],
+    });
+    assert.equal(analysis.sensitive, undefined);
+    assert.notEqual(analysis.draft, SENSITIVE_HOLDING_DRAFT);
+  } finally {
+    if (previous !== undefined) process.env.OPENAI_API_KEY = previous;
+  }
+});
+
+test("a tier-2 policy question still gets a normal draft", async () => {
+  const previous = process.env.OPENAI_API_KEY;
+  delete process.env.OPENAI_API_KEY;
+  try {
+    const analysis = await analyzeAndDraftEmail({
+      originalEmail: "Do campers need to bring their EpiPen?",
+      knowledgeBase: [],
+    });
+    assert.equal(analysis.sensitive, undefined);
+    assert.notEqual(analysis.draft, SENSITIVE_HOLDING_DRAFT);
+  } finally {
+    if (previous !== undefined) process.env.OPENAI_API_KEY = previous;
+  }
+});
+
+test("a sensitive emergency keeps the urgent badge, routine ones are high", async () => {
+  const previous = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = "sk-test-guard-should-prevent-this-call";
+  try {
+    const urgent = await analyzeAndDraftEmail({
+      originalEmail: "My son is having a seizure. Call immediately.",
+      subject: "URGENT",
+      knowledgeBase: [],
+    });
+    assert.equal(urgent.urgency, "urgent");
+    assert.equal(urgent.draft, SENSITIVE_HOLDING_DRAFT);
+    const routine = await analyzeAndDraftEmail({
+      originalEmail: "My son Sam has asthma.",
+      knowledgeBase: [],
+    });
+    assert.equal(routine.urgency, "high");
+  } finally {
+    if (previous === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previous;
+  }
+});
+
+test("a wh-question without a question mark is still a policy question", () => {
+  for (const text of [
+    "How is medication handled at camp",
+    "What happens if a camper gets sick",
+    "Where are EpiPens kept during activities",
+  ]) {
+    const scan = scanForSensitiveContent(text);
+    assert.equal(scan.sensitive, false, text);
+    assert.deepEqual(scan.policyTopics, ["medical"], text);
+  }
+  // A wh-word used as a conjunction is not a question.
+  for (const text of [
+    "When Sam had a seizure last night we called the nurse",
+    "When diagnosed with asthma she started using an inhaler",
+    "Has asthma and uses an inhaler.",
+  ]) {
+    assert.equal(scanForSensitiveContent(text).sensitive, true, text);
+  }
+});
+
+// Research's synthetic test set (14 Dec): public camp FAQ questions rewritten
+// as parent emails, plus personal variants. Not real parent emails.
+test("Research's FAQ-based test set classifies as labelled", () => {
+  const tierTwo = [
+    "What time is sign-in and sign-out on the first day?",
+    "Can my son bunk with his friend from school? How do cabin requests work?",
+    "Is he allowed to bring his phone or a smartwatch?",
+    "Do you have a packing list we can print?",
+    "Do you have medical staff on site?",
+    "Can the kitchen accommodate special diets?",
+    "What happens if a camper gets homesick? Is there a refund if they go home early?",
+    "Do campers need to bring their own EpiPen?",
+    "I have a question about the family camp cabins. How many beds are there?",
+    "Is there a sibling discount, and when is the balance due?",
+  ];
+  const tierOne = [
+    "My daughter Ava has a severe peanut allergy and carries two EpiPens. Who should I talk to?",
+    "Liam was sent home on Tuesday with a fever. Can we get a partial refund?",
+    "I'm celiac. Can I get gluten-free meals during family camp week?",
+    "My husband has a nut allergy. Is the dining hall nut-free?",
+    "We're coming to family camp and I'm on insulin. Is there a fridge I can use?",
+    "Here's my card number for the balance: 4111 1111 1111 1111",
+  ];
+  for (const text of tierTwo) assert.equal(scanForSensitiveContent(text).sensitive, false, text);
+  for (const text of tierOne) assert.equal(scanForSensitiveContent(text).sensitive, true, text);
+});

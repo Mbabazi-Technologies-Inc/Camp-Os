@@ -1,0 +1,386 @@
+// Sensitive-content guard for inbound email.
+//
+// Camp AI guidance (e.g. UltraCamp's "AI makes drafts. Humans press send.")
+// says a family's medical, payment and incident/discipline details must never
+// go into AI tools. Before an email reaches the model we scan it locally.
+//
+// Two tiers:
+//   Tier 1, "Sensitive: handle personally": the email carries a specific
+//     person's own details (a child's allergy, a card number, what happened to
+//     a named camper last night). No model draft is written and the email is
+//     not sent to OpenAI.
+//   Tier 2, normal drafting: general policy questions that the camp's own
+//     handbook answers ("How is medication handled?", "Do campers need an
+//     EpiPen?"). Camps publish these answers, so refusing to draft them would
+//     remove most of the pre-season time saving.
+//
+// Payment numbers are always tier 1. For medical and incident topics, the
+// email is tier 1 when it also points at a particular person or event: "my
+// son", he/she/his/her, a first name next to a verb ("Sam has", "was Leo"),
+// "I have", or a time reference ("last night", "on Saturday"). A few incident
+// words (police, abuse, sent home, ...) are always tier 1. When in doubt the
+// scan errs towards tier 1: a false positive costs one hand-written reply, a
+// false negative sends a child's details to a third party.
+
+import type { EmailCategory } from "@/lib/supabase/database.types";
+
+export type SensitiveKind = "medical" | "payment" | "incident";
+
+export interface SensitiveScan {
+  /** Tier 1: keep away from the model; the director replies personally. */
+  sensitive: boolean;
+  kinds: SensitiveKind[];
+  /**
+   * Sensitive topics mentioned only as a general policy question (tier 2).
+   * These are drafted normally from the knowledge base.
+   */
+  policyTopics: SensitiveKind[];
+}
+
+export const SENSITIVE_LABEL = "Sensitive: handle personally";
+
+const MEDICAL_PATTERNS: RegExp[] = [
+  /\ballerg(y|ies|ic)\b/i,
+  /\banaphyla(xis|ctic)\b/i,
+  /\bepi-?pens?\b/i,
+  /\binhalers?\b/i,
+  /\binsulin\b/i,
+  /\bdiabet(es|ic)\b/i,
+  /\bmedications?\b/i,
+  /\bmedicines?\b/i,
+  /\bprescri(ption|ptions|bed)\b/i,
+  /\bdiagnos(is|ed|es)\b/i,
+  /\bseizures?\b/i,
+  /\bepilep(sy|tic)\b/i,
+  /\binjur(y|ies|ed)\b/i,
+  /\bconcussion\b/i,
+  /\bmental health\b/i,
+  /\btherap(y|ist)\b/i,
+  // Common conditions and symptoms parents name directly.
+  /\basthma(tic)?\b/i,
+  /\b(fever|feverish|vomit(s|ed|ing)?|throwing up|nause(a|ous)|diarrh(o)?ea|rash|hives|migraines?|headaches?)\b/i,
+  /\b(sick|ill|unwell|flu|covid|strep|infection|infected|lice|pink ?eye|stomach bug)\b/i,
+  /\b(broken|fractured?|sprained)\s+(\w+\s+)?(arm|leg|wrist|ankle|finger|toe|bone|nose|collarbone|foot|hand|rib)s?\b/i,
+  /\bbroke\s+(his|her|their|my)\s+\w+/i,
+  /\b(stitches|surgery|hospital(i[sz]ed)?|emergency room)\b/i,
+  /\b(adhd|autis(m|tic)|anxiety|anxious|depress(ion|ed)|ocd|ptsd|eating disorder|panic attacks?)\b/i,
+  /\b(celiac|coeliac|crohn'?s|epipen|wheelchair|disabilit(y|ies)|hearing aid|bed-?wetting|enuresis|pregnan(t|cy))\b/i,
+  /\b(health|medical)\s+(condition|conditions|issue|issues|history|needs?)\b/i,
+];
+
+const INCIDENT_PATTERNS: RegExp[] = [
+  /\bincidents?\b/i,
+  /\bdisciplin(e|ed|ary)\b/i,
+  /\bbull(y|ied|ying)\b/i,
+  /\bfight(s|ing)?\b/i,
+];
+
+/** Incident words that describe a specific event even without a name. */
+const ALWAYS_PERSONAL_INCIDENT_PATTERNS: RegExp[] = [
+  /\bsuspended\b/i,
+  /\bexpelled\b/i,
+  /\bassault(ed)?\b/i,
+  /\babuse(d)?\b/i,
+  /\bharass(ed|ment)\b/i,
+  /\bpolice\b/i,
+  /\bsent home\b/i,
+];
+
+const FAMILY_NOUNS =
+  "son|sons|daughter|daughters|child|children|kid|kids|boy|boys|girl|girls|twins|camper|campers|grandson|granddaughter|niece|nephew|stepson|stepdaughter";
+
+/** Signs the email is about a particular person rather than camp policy. */
+const PERSONAL_PATTERNS: RegExp[] = [
+  new RegExp(`\\b(my|our)\\s+(\\w+\\s+)?(${FAMILY_NOUNS})\\b`, "i"),
+  /\b(he|she|him|his|her|hers|himself|herself)\b/i,
+  /\bI\s+(have|had|am|was|take|took|need|use|got|suffer|struggle)\b/i,
+  /\b(I'm|im|I've|ive)\b/i,
+  /\bwe\s+(both\s+|all\s+)?(have|had|are|were|take|took|need|carry|got|suffer|struggle)\b/i,
+  /\b(we're|we've)\b/i,
+  /\bmy\s+(allerg|medic|inhaler|epi|insulin|diagnos|condition|prescription|doctor|therap)/i,
+];
+
+/**
+ * "my asthma", "my son's anxiety", "our youngest's diabetes": a possessive
+ * followed within three words by any medical term in MEDICAL_PATTERNS.
+ */
+function possessiveMedical(text: string): boolean {
+  for (const match of text.matchAll(/\b(my|our)\s+((?:[\w']+\s+){0,2}[\w'-]+)/gi)) {
+    if (MEDICAL_PATTERNS.some((re) => re.test(match[2]))) return true;
+  }
+  return false;
+}
+
+/** A specific moment, which makes a medical or incident mention an event. */
+const EVENT_TIME_PATTERNS: RegExp[] = [
+  /\b(yesterday|last night|this morning|this afternoon|tonight|earlier today)\b/i,
+  /\b(last|this)\s+(week|weekend|session)\b/i,
+  /\bon\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i,
+];
+
+/** Capitalised words that are not first names. */
+const NOT_NAMES = new Set(
+  (
+    "a an the this that these those there here it its i we you your our my they them their " +
+    "he she his her what when where why who whom which how is are was were do does did can could " +
+    "will would should shall may might must has have had if and or but so also please thanks " +
+    "thank hi hello hey dear yes no ok okay just any all every each some camp campers camper " +
+    "staff counsellor counselor counsellors counselors director office parents parent family " +
+    "families everyone someone anyone nobody kids children cabin session summer week weekend " +
+    "monday tuesday wednesday thursday friday saturday sunday january february march april june " +
+    "july august september october november december epipen epipens tylenol advil benadryl " +
+    "nurse health"
+  ).split(" ")
+);
+
+const NAME_THEN_VERB =
+  /\b([A-Z][a-z]{1,20})(?:'s\b|\s+(?:has|had|is|was|needs|needed|takes|took|carries|got|gets|will|can't|cannot|isn't|wasn't|says|said|uses|felt|feels|fell|hurt|broke)\b)/g;
+const VERB_THEN_NAME = /\b(?:was|is|did|does|has|had|get|got)\s+([A-Z][a-z]{1,20})\b/g;
+
+/** "Regarding Alex:", "about Mia," and the like. */
+const NAME_AFTER_INTRO = /\b(?:about|regarding|re|for|with)\s*:?\s+([A-Z][a-z]{1,20})\b/g;
+/** Any capitalised word inside a sentence (not right after . ! ? or a line start). */
+const MID_SENTENCE_CAPITAL = /(?<![.!?]\s*|^\s*)(?<=\s)([A-Z][a-z]{1,20})\b/gm;
+
+/** Gender-neutral disclosures: "they have asthma", counted only when a name is also present. */
+const THEY_DISCLOSURE =
+  /\bthey\s+(have|has|had|carry|carries|take|takes|need|needs|were diagnosed|are allergic|get|gets|suffer|struggle)\b/i;
+
+function hasNameCandidate(text: string): boolean {
+  for (const match of text.matchAll(MID_SENTENCE_CAPITAL)) {
+    if (!NOT_NAMES.has(match[1].toLowerCase())) return true;
+  }
+  return false;
+}
+
+function mentionsFirstName(text: string): boolean {
+  if (THEY_DISCLOSURE.test(text) && hasNameCandidate(text)) return true;
+  for (const re of [NAME_THEN_VERB, VERB_THEN_NAME, NAME_AFTER_INTRO]) {
+    for (const match of text.matchAll(re)) {
+      if (!NOT_NAMES.has(match[1].toLowerCase())) return true;
+    }
+  }
+  return false;
+}
+
+/** Curly quotes become straight ones so "Ava’s" reads the same as "Ava's". */
+export function normalizeQuotes(text: string): string {
+  return text.replace(/[\u2018\u2019\u201B\u2032\u02BC]/g, "'").replace(/[\u201C\u201D\u201F\u2033]/g, '"');
+}
+
+/**
+ * Ways of opening a question that say nothing about the sender's own health,
+ * e.g. "I have a question about…" or "I'm writing to ask…". Removed before
+ * looking for "I have" / "I'm" so they don't make a policy question tier 1.
+ */
+const GENERIC_INTROS: RegExp[] = [
+  /\b(I|we)\s+(have|had)\s+(a|an|some|one|two|three|a few|a couple of|few)\s+((quick|general|small|short|simple|follow-up|more)\s+)*(question|questions|query|queries|inquiry|enquiry)\b/gi,
+  /\b(I\s+am|I\s+was|I'm|im|we\s+are|we're)\s+(writing|wondering|curious|reaching out|emailing)\s+(to ask|to find out|to check|about|if|whether|how|what|when|regarding)\b/gi,
+  /\b(I|we)\s+(need|wanted|want|would like)\s+to\s+(know|ask|find out|check|confirm|understand)\b/gi,
+];
+
+/** True when the text points at a particular person or event. */
+export function isPersonal(raw: string): boolean {
+  let text = normalizeQuotes(raw);
+  for (const re of GENERIC_INTROS) text = text.replace(re, " ");
+  return (
+    PERSONAL_PATTERNS.some((re) => re.test(text)) ||
+    possessiveMedical(text) ||
+    EVENT_TIME_PATTERNS.some((re) => re.test(text)) ||
+    mentionsFirstName(text)
+  );
+}
+
+const BANKING_PATTERNS: RegExp[] = [
+  /\b(bank|chequing|checking|savings)\s+account\s+(number|no\.?|#)/i,
+  /\baccount\s+(number|no\.?|#)\s*[:\-]?\s*\d{5,}/i,
+  /\b(transit|routing|institution)\s+(number|no\.?|#)/i,
+  /\biban\b/i,
+  /\bswift\s+code\b/i,
+  /\b(cvv|cvc|security code)\b/i,
+  /\bcard\s+(number|no\.?|#)\b/i,
+];
+
+/** True when a 13-19 digit string passes the Luhn check used by payment cards. */
+export function passesLuhn(digits: string): boolean {
+  if (!/^\d{13,19}$/.test(digits)) return false;
+  let sum = 0;
+  let double = false;
+  for (let i = digits.length - 1; i >= 0; i--) {
+    let d = digits.charCodeAt(i) - 48;
+    if (double) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+    double = !double;
+  }
+  return sum % 10 === 0;
+}
+
+/**
+ * True when a run of digits contains a card number. The run may be split by
+ * spaces or dashes and may carry other digits next to it, e.g. an expiry
+ * ("4111 1111 1111 1111 12/28") or a reference number, so every span of whole
+ * groups is checked, and a long unbroken run is checked from its start.
+ */
+function containsCardNumber(text: string): boolean {
+  // Groups may be separated by any run of spaces (incl. non-breaking), dashes or dots.
+  const runs = text.match(/\d+(?:[ \t\u00A0\u2007\u202F.\-]+\d+)*/g) ?? [];
+  for (const run of runs) {
+    const groups = run.split(/[^\d]+/);
+    for (let i = 0; i < groups.length; i++) {
+      let digits = "";
+      for (let j = i; j < groups.length; j++) {
+        digits += groups[j];
+        if (digits.length > 19) break;
+        if (digits.length >= 13 && passesLuhn(digits)) return true;
+      }
+      if (groups[i].length > 19) {
+        for (let n = 13; n <= 19; n++) if (passesLuhn(groups[i].slice(0, n))) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/** Words that mark a sentence as asking something rather than telling something. */
+const QUESTION_SIGNALS =
+  /\b(questions?|whether|wondering|curious|inquir\w*|enquir\w*|(like|want|wanted|need|needed)\s+to\s+(know|ask|find out|check|confirm|understand)|policy|policies)\b/i;
+const INTERROGATIVE_START =
+  /^\W*(hi|hello|hey|dear|thanks|also|and|but|so|just|or)?[\s,]*((regarding|about|concerning|re|on)\s+[^,?]{1,40},\s*)?(how|what|when|where|why|who|which|whom|whose|do|does|did|is|are|was|were|can|could|will|would|should|shall|may|might|if|any|has|have)\b/i;
+
+/**
+ * A clause asks rather than tells when it carries an explicit asking phrase
+ * ("my question is", "I'd like to know", "whether"), or when its sentence ends
+ * with "?" and the clause opens like a question, or when it is a direct
+ * wh-question. An auxiliary opener alone ("Has asthma and uses an inhaler.")
+ * is not enough without the "?".
+ */
+/**
+ * A direct wh-question ("How is medication handled at camp", "What happens
+ * if…") reads as a question even when the parent leaves off the "?". The
+ * wh-word must be followed by an auxiliary, so a clause that uses it as a
+ * conjunction ("When Sam had a seizure…", "When diagnosed with…") doesn't count.
+ */
+const WH_QUESTION_START =
+  /^\W*(hi|hello|hey|dear|thanks|also|and|but|so|just|or)?[\s,]*((regarding|about|concerning|re|on)\s+[^,?]{1,40},\s*)?(how|what|when|where|why|which|who)\s+(is|are|was|were|do|does|did|can|could|will|would|should|shall|may|might|happens|much|many|long|often)\b/i;
+
+function isQuestionLike(clause: string, sentenceAsks: boolean): boolean {
+  return (
+    QUESTION_SIGNALS.test(clause) ||
+    WH_QUESTION_START.test(clause) ||
+    (sentenceAsks && INTERROGATIVE_START.test(clause))
+  );
+}
+
+/** True when some clause mentions the topic without asking about it. */
+function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
+  const sentences = text
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return sentences.some((sentence) => {
+    const asks = /\?["')\]]*\s*$/.test(sentence);
+    // Split on ";" and ":" so "Allergies: peanuts, medication: X; is this
+    // okay?" can't pass on the strength of its last part. Commas are not split
+    // on, so a list of topics in one question stays one question.
+    const clauses = sentence.split(/[;:]\s*/).map((c) => c.trim()).filter(Boolean);
+    return clauses.some((clause) => patterns.some((re) => re.test(clause)) && !isQuestionLike(clause, asks));
+  });
+}
+
+/** A dose ("10mg", "2 puffs", "5 ml") is always someone's own medical detail. */
+const DOSAGE_PATTERN =
+  /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half)\s?(mg|mcg|µg|ml|mL|cc|units?|iu|puffs?|tablets?|pills?|capsules?)\b/i;
+
+const TOPIC_WORDS =
+  /\b(policy|policies|question|questions|query|inquiry|enquiry|storage|form|forms|info|information|procedure|procedures|rules|guidelines|handling|process|plan|plans|update)\b/i;
+
+/**
+ * A subject that only names a topic ("Medication storage", "Allergy policy
+ * question"): at most four words, no ":" or ";" carrying a value, and a topic
+ * word. Anything else in the subject is checked like the body.
+ */
+function isTopicLabel(subject: string): boolean {
+  const trimmed = subject.trim().replace(/^(re|fwd?):\s*/i, "");
+  if (/[:;]/.test(trimmed)) return false;
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  return words.length <= 4 && TOPIC_WORDS.test(trimmed);
+}
+
+/** Scan an email's parts. Body-like parts can be any number of strings. */
+export function scanForSensitiveContent(...parts: (string | null | undefined)[]): SensitiveScan {
+  return scanEmail({ body: parts.filter(Boolean).join("\n") });
+}
+
+/**
+ * Scan an email. A subject that only names a topic ("Medication storage")
+ * isn't read as a disclosure; any other subject is checked like the body.
+ */
+export function scanEmail(input: {
+  subject?: string | null;
+  body?: string | null;
+  instructions?: string | null;
+}): SensitiveScan {
+  const subject = input.subject ? normalizeQuotes(input.subject) : null;
+  const statementText = normalizeQuotes(
+    [subject && !isTopicLabel(subject) ? subject : null, input.body, input.instructions]
+      .filter(Boolean)
+      .join("\n")
+  );
+  const text = normalizeQuotes([input.subject, input.body, input.instructions].filter(Boolean).join("\n"));
+  const personal = isPersonal(text);
+  const kinds: SensitiveKind[] = [];
+  const policyTopics: SensitiveKind[] = [];
+  const add = (kind: SensitiveKind, tierOne: boolean) => (tierOne ? kinds : policyTopics).push(kind);
+
+  // A medical or incident mention is only a policy question (tier 2) when every
+  // clause that mentions it reads as a question. A statement such as
+  // "Allergies: peanuts. Medication: cetirizine 10mg daily." is someone's own
+  // details, whoever it is about, even if a question follows it.
+  if (DOSAGE_PATTERN.test(text)) add("medical", true);
+  else if (MEDICAL_PATTERNS.some((re) => re.test(text))) {
+    add("medical", personal || hasStatementAbout(statementText, MEDICAL_PATTERNS));
+  }
+  // Card and bank numbers are someone's own details by definition.
+  if (containsCardNumber(text) || BANKING_PATTERNS.some((re) => re.test(text))) add("payment", true);
+  if (ALWAYS_PERSONAL_INCIDENT_PATTERNS.some((re) => re.test(text))) add("incident", true);
+  else if (INCIDENT_PATTERNS.some((re) => re.test(text))) {
+    add("incident", personal || hasStatementAbout(statementText, INCIDENT_PATTERNS));
+  }
+
+  return { sensitive: kinds.length > 0, kinds, policyTopics };
+}
+
+const KIND_TO_CATEGORY: Record<SensitiveKind, EmailCategory> = {
+  medical: "medical",
+  payment: "billing",
+  incident: "behavior",
+};
+
+const KIND_WORDS: Record<SensitiveKind, string> = {
+  medical: "medical",
+  payment: "payment",
+  incident: "incident or discipline",
+};
+
+/** Category for a sensitive email: the first kind found wins. */
+export function categoryForSensitive(kinds: SensitiveKind[]): EmailCategory {
+  return kinds.length > 0 ? KIND_TO_CATEGORY[kinds[0]] : "other";
+}
+
+export function sensitiveSummary(kinds: SensitiveKind[]): string {
+  const words = kinds.map((k) => KIND_WORDS[k]).join(", ");
+  return `${SENSITIVE_LABEL} (contains ${words} details). Not sent to the AI.`;
+}
+
+/**
+ * A fixed holding note the director can edit. It is written by code, not the
+ * model, and repeats nothing from the parent's email.
+ */
+export const SENSITIVE_HOLDING_DRAFT = `Hello,
+
+Thank you for your message. The camp director has received it and will follow up with you personally.
+
+The Camp Office`;

@@ -24,7 +24,7 @@ function categorize(text: string): EmailCategory {
   return "general";
 }
 
-function gradeUrgency(text: string, category: EmailCategory): EmailUrgency {
+export function gradeUrgency(text: string, category: EmailCategory): EmailUrgency {
   const lower = text.toLowerCase();
   if (URGENT_WORDS.some((w) => lower.includes(w))) return "urgent";
   if (category === "medical") return "high";
