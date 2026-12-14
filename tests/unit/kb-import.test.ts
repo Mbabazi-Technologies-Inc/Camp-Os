@@ -53,6 +53,10 @@ test("JSON-LD in <head> is still read when the page has a <main>", () => {
   const head = fixture("faq-jsonld.html").split("</head>")[0];
   const entries = extractFaqEntries(`${head}</head><body><main><h3>Unrelated?</h3><p>Text.</p></main></body>`);
   assert.equal(entries[0].title, "When does registration open?");
+  // ...and when it comes after </main> (some plugins print it at the end of <body>).
+  const script = head.slice(head.indexOf("<script"), head.indexOf("</script>") + 9);
+  const after = extractFaqEntries(`<body><main></main>${script}</body>`);
+  assert.equal(after.length, 3);
 });
 
 test("schema.org FAQPage markup is preferred and decoded", () => {

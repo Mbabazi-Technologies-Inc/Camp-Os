@@ -506,13 +506,14 @@ function scanPage(html: string): { jsonLd: string[]; marked: string } {
     }
   };
 
-  // Prefer <main> when the page marks its main content; JSON-LD in <head>
-  // (before <main>) is still collected.
+  // Prefer <main> when the page marks its main content; JSON-LD before or
+  // after it (in <head>, or at the end of <body>) is still collected.
   const mainOpen = lower.indexOf("<main");
   const mainClose = mainOpen === -1 ? -1 : lower.indexOf("</main", mainOpen);
   if (mainClose !== -1) {
     walk(0, mainOpen, false);
     walk(mainOpen, mainClose, true);
+    walk(mainClose, html.length, false);
   } else {
     walk(0, html.length, true);
   }
