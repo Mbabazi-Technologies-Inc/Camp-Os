@@ -49,6 +49,12 @@ test("categories are guessed from the question first", () => {
   assert.equal(guessCategory("Where is camp?", "Near the lake."), "other");
 });
 
+test("JSON-LD in <head> is still read when the page has a <main>", () => {
+  const head = fixture("faq-jsonld.html").split("</head>")[0];
+  const entries = extractFaqEntries(`${head}</head><body><main><h3>Unrelated?</h3><p>Text.</p></main></body>`);
+  assert.equal(entries[0].title, "When does registration open?");
+});
+
 test("schema.org FAQPage markup is preferred and decoded", () => {
   const entries = extractFaqEntries(fixture("faq-jsonld.html"));
   assert.deepEqual(
@@ -256,6 +262,8 @@ test("extraction stays linear on hostile markup", () => {
     "<!--".repeat(100_000),
     "&" + "a".repeat(500_000),
     `<script type="application/ld+json">`.repeat(20_000),
+    "application/ld+json></script>".repeat(40_000) + "<main><h3>When is pickup?</h3><p>At 4.</p></main>",
+    "<script>x</script>".repeat(60_000) + "<main><h3>When?</h3><p>Now.</p></main>",
   ]) {
     const started = Date.now();
     extractFaqEntries(hostile);

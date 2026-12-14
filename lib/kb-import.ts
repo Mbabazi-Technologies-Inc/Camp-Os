@@ -448,74 +448,73 @@ function scanPage(html: string): { jsonLd: string[]; marked: string } {
     return found;
   };
 
-  let start = 0;
-  let end = html.length;
-  // Prefer <main> when the page marks its main content.
-  const mainOpen = lower.indexOf("<main");
-  if (mainOpen !== -1) {
-    const mainClose = lower.indexOf("</main", mainOpen);
-    if (mainClose !== -1) {
-      // Keep JSON-LD from <head>, which sits outside <main>.
-      for (let at = lower.indexOf("application/ld+json"); at !== -1 && at < mainOpen; at = lower.indexOf("application/ld+json", at + 1)) {
-        const open = lower.lastIndexOf("<script", at);
-        const gt = lower.indexOf(">", at);
-        const close = gt === -1 ? -1 : lower.indexOf("</script", gt);
-        if (open !== -1 && gt !== -1 && close !== -1) jsonLd.push(html.slice(gt + 1, close));
-        if (close === -1) break;
-        at = close;
-      }
-      start = mainOpen;
-      end = mainClose;
-    }
-  }
-
   let gtCache = -2;
-  let i = start;
-  while (i < end) {
-    const lt = html.indexOf("<", i);
-    if (lt === -1 || lt >= end) {
-      out.push(html.slice(i, end));
-      break;
-    }
-    if (lt > i) out.push(html.slice(i, lt));
-    if (html.startsWith("<!--", lt)) {
-      const close = html.indexOf("-->", lt + 4);
-      i = close === -1 ? end : close + 3;
-      continue;
-    }
-    if (gtCache !== -1 && gtCache <= lt) gtCache = html.indexOf(">", lt + 1);
-    const gt = gtCache;
-    const tag = gt === -1 || gt >= end ? null : TAG_NAME.exec(html.slice(lt + 1, Math.min(gt, lt + 40)));
-    if (!tag) {
-      // A "<" that doesn't start a tag is text.
-      out.push("<");
-      i = lt + 1;
-      continue;
-    }
-    const closing = html[lt + 1] === "/";
-    const name = tag[1].toLowerCase();
-    const attrs = lower.slice(lt + 1, gt);
-    i = gt + 1;
-
-    if (!closing && SKIPPED.has(name) && !(name === "button" && attrs.includes("aria-expanded")) && !attrs.endsWith("/")) {
-      const close = findClose(name, i);
-      if (name === "script" && attrs.includes("application/ld+json") && close !== -1) jsonLd.push(html.slice(i, close));
-      if (close === -1) {
-        if (RAW_TEXT.has(name)) break; // an unclosed script swallows the rest of the page
-        continue; // an unclosed <nav> just loses its tag
+  // Tokenize html[from, to). With emit false, only JSON-LD is collected (the
+  // <head> before <main>). Both caches only move forward, so walking the
+  // ranges in order keeps the whole scan linear.
+  const walk = (from: number, to: number, emit: boolean) => {
+    const push = (text: string) => {
+      if (emit) out.push(text);
+    };
+    let i = from;
+    while (i < to) {
+      const lt = html.indexOf("<", i);
+      if (lt === -1 || lt >= to) {
+        push(html.slice(i, to));
+        return;
       }
-      const closeGt = html.indexOf(">", close);
-      i = closeGt === -1 ? end : closeGt + 1;
-      out.push(" ");
-      continue;
-    }
+      if (lt > i) push(html.slice(i, lt));
+      if (html.startsWith("<!--", lt)) {
+        const close = html.indexOf("-->", lt + 4);
+        i = close === -1 ? to : close + 3;
+        continue;
+      }
+      if (gtCache !== -1 && gtCache <= lt) gtCache = html.indexOf(">", lt + 1);
+      const gt = gtCache;
+      const tag = gt === -1 || gt >= to ? null : TAG_NAME.exec(html.slice(lt + 1, Math.min(gt, lt + 40)));
+      if (!tag) {
+        // A "<" that doesn't start a tag is text.
+        push("<");
+        i = lt + 1;
+        continue;
+      }
+      const closing = html[lt + 1] === "/";
+      const name = tag[1].toLowerCase();
+      const attrs = lower.slice(lt + 1, gt);
+      i = gt + 1;
 
-    const heading = /^h([1-6])$/.exec(name);
-    if (heading) out.push(closing ? "\n" : `\n${HEADING}${heading[1]} `);
-    else if (name === "dt" || name === "summary" || name === "button") out.push(closing ? "\n" : `\n${QUESTION} `);
-    else if ((name === "strong" || name === "b") && closing) out.push(BOLD_END);
-    else if (name === "br" || BLOCKS.has(name)) out.push("\n");
-    else out.push(" ");
+      if (!closing && SKIPPED.has(name) && !(name === "button" && attrs.includes("aria-expanded")) && !attrs.endsWith("/")) {
+        const close = findClose(name, i);
+        if (name === "script" && attrs.includes("application/ld+json") && close !== -1) jsonLd.push(html.slice(i, close));
+        if (close === -1) {
+          if (RAW_TEXT.has(name)) return; // an unclosed script swallows the rest
+          continue; // an unclosed <nav> just loses its tag
+        }
+        const closeGt = html.indexOf(">", close);
+        i = closeGt === -1 ? to : closeGt + 1;
+        push(" ");
+        continue;
+      }
+
+      if (!emit) continue;
+      const heading = /^h([1-6])$/.exec(name);
+      if (heading) out.push(closing ? "\n" : `\n${HEADING}${heading[1]} `);
+      else if (name === "dt" || name === "summary" || name === "button") out.push(closing ? "\n" : `\n${QUESTION} `);
+      else if ((name === "strong" || name === "b") && closing) out.push(BOLD_END);
+      else if (name === "br" || BLOCKS.has(name)) out.push("\n");
+      else out.push(" ");
+    }
+  };
+
+  // Prefer <main> when the page marks its main content; JSON-LD in <head>
+  // (before <main>) is still collected.
+  const mainOpen = lower.indexOf("<main");
+  const mainClose = mainOpen === -1 ? -1 : lower.indexOf("</main", mainOpen);
+  if (mainClose !== -1) {
+    walk(0, mainOpen, false);
+    walk(mainOpen, mainClose, true);
+  } else {
+    walk(0, html.length, true);
   }
   return { jsonLd, marked: out.join("") };
 }
