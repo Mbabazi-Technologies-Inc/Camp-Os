@@ -57,6 +57,10 @@ test("JSON-LD in <head> is still read when the page has a <main>", () => {
   const script = head.slice(head.indexOf("<script"), head.indexOf("</script>") + 9);
   const after = extractFaqEntries(`<body><main></main>${script}</body>`);
   assert.equal(after.length, 3);
+  // Characters that change length when lower-cased ("İ") don't shift offsets.
+  const turkish = extractFaqEntries(`<title>İstanbul Camp</title>${script}<main></main>`);
+  assert.equal(turkish.length, 3);
+  assert.equal(extractFaqEntries(`<p>İİİ</p><main><h3>When is pickup?</h3><p>At 4.</p></main>`)[0].content, "At 4.");
 });
 
 test("schema.org FAQPage markup is preferred and decoded", () => {

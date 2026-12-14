@@ -434,7 +434,9 @@ const TAG_NAME = /^\/?\s*([a-z][a-z0-9-]{0,30})/i;
  * here scans the rest of the document more than once.
  */
 function scanPage(html: string): { jsonLd: string[]; marked: string } {
-  const lower = html.toLowerCase();
+  // ASCII-only case folding keeps every offset in step with the original
+  // (toLowerCase turns "İ" into two code units).
+  const lower = html.replace(/[A-Z]+/g, (run) => run.toLowerCase());
   const jsonLd: string[] = [];
   const out: string[] = [];
   // The next closing tag of each skipped element, cached so an unclosed
