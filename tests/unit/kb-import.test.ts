@@ -278,3 +278,16 @@ test("extraction stays linear on hostile markup", () => {
     assert.ok(Date.now() - started < 1500, `${hostile.slice(0, 20)}… took ${Date.now() - started} ms`);
   }
 });
+
+test("a transport that never answers ends at the import deadline", async () => {
+  const keepAlive = setTimeout(() => {}, 5000);
+  await assert.rejects(
+    fetchFaqPage("https://camp.example/faq", {
+      lookup: publicLookup,
+      transport: () => new Promise<Response>(() => {}),
+      timeoutMs: 50,
+    }),
+    /took too long/
+  );
+  clearTimeout(keepAlive);
+});

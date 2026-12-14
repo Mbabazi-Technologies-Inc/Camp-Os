@@ -222,6 +222,13 @@ export function createSafeTransport(resolve: LookupFn = defaultLookup): Transpor
         }
       );
       request.on("error", reject);
+      // A "101 Switching Protocols" answer skips the response callback; refuse it.
+      request.on("upgrade", (_res, socket) => {
+        socket.destroy();
+        reject(new ImportError("That address isn't a web page."));
+      });
+      // Anything else that closes the connection without a response.
+      request.on("close", () => reject(new ImportError("We couldn't load that page. Check the address and try again.")));
       request.end();
     });
 }
@@ -259,10 +266,11 @@ export async function fetchFaqPage(
 
     let response: Response;
     try {
-      response = await transport(check.url.toString(), {
+      // Raced against the deadline too, so no transport can outlive it.
+      response = await withDeadline(transport(check.url.toString(), {
         signal,
         headers: { accept: "text/html,application/xhtml+xml", "accept-encoding": "identity" },
-      });
+      }), signal);
     } catch (error) {
       if (error instanceof ImportError) throw error;
       if ((error as Error)?.name === "TimeoutError" || (error as Error)?.name === "AbortError") {
