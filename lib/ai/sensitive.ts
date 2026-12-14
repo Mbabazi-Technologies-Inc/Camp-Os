@@ -253,11 +253,25 @@ const INTERROGATIVE_START =
 /**
  * A clause asks rather than tells when it carries an explicit asking phrase
  * ("my question is", "I'd like to know", "whether"), or when its sentence ends
- * with "?" and the clause opens like a question. An auxiliary opener alone
- * ("Has asthma and uses an inhaler.") is not enough without the "?".
+ * with "?" and the clause opens like a question, or when it is a direct
+ * wh-question. An auxiliary opener alone ("Has asthma and uses an inhaler.")
+ * is not enough without the "?".
  */
+/**
+ * A direct wh-question ("How is medication handled at camp", "What happens
+ * if…") reads as a question even when the parent leaves off the "?". The
+ * wh-word must be followed by an auxiliary, so a clause that uses it as a
+ * conjunction ("When Sam had a seizure…", "When diagnosed with…") doesn't count.
+ */
+const WH_QUESTION_START =
+  /^\W*(hi|hello|hey|dear|thanks|also|and|but|so|just|or)?[\s,]*((regarding|about|concerning|re|on)\s+[^,?]{1,40},\s*)?(how|what|when|where|why|which|who)\s+(is|are|was|were|do|does|did|can|could|will|would|should|shall|may|might|happens|much|many|long|often)\b/i;
+
 function isQuestionLike(clause: string, sentenceAsks: boolean): boolean {
-  return QUESTION_SIGNALS.test(clause) || (sentenceAsks && INTERROGATIVE_START.test(clause));
+  return (
+    QUESTION_SIGNALS.test(clause) ||
+    WH_QUESTION_START.test(clause) ||
+    (sentenceAsks && INTERROGATIVE_START.test(clause))
+  );
 }
 
 /** True when some clause mentions the topic without asking about it. */

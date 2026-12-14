@@ -232,3 +232,50 @@ test("a sensitive emergency keeps the urgent badge, routine ones are high", asyn
     else process.env.OPENAI_API_KEY = previous;
   }
 });
+
+test("a wh-question without a question mark is still a policy question", () => {
+  for (const text of [
+    "How is medication handled at camp",
+    "What happens if a camper gets sick",
+    "Where are EpiPens kept during activities",
+  ]) {
+    const scan = scanForSensitiveContent(text);
+    assert.equal(scan.sensitive, false, text);
+    assert.deepEqual(scan.policyTopics, ["medical"], text);
+  }
+  // A wh-word used as a conjunction is not a question.
+  for (const text of [
+    "When Sam had a seizure last night we called the nurse",
+    "When diagnosed with asthma she started using an inhaler",
+    "Has asthma and uses an inhaler.",
+  ]) {
+    assert.equal(scanForSensitiveContent(text).sensitive, true, text);
+  }
+});
+
+// Research's synthetic test set (14 Dec): public camp FAQ questions rewritten
+// as parent emails, plus personal variants. Not real parent emails.
+test("Research's FAQ-based test set classifies as labelled", () => {
+  const tierTwo = [
+    "What time is sign-in and sign-out on the first day?",
+    "Can my son bunk with his friend from school? How do cabin requests work?",
+    "Is he allowed to bring his phone or a smartwatch?",
+    "Do you have a packing list we can print?",
+    "Do you have medical staff on site?",
+    "Can the kitchen accommodate special diets?",
+    "What happens if a camper gets homesick? Is there a refund if they go home early?",
+    "Do campers need to bring their own EpiPen?",
+    "I have a question about the family camp cabins. How many beds are there?",
+    "Is there a sibling discount, and when is the balance due?",
+  ];
+  const tierOne = [
+    "My daughter Ava has a severe peanut allergy and carries two EpiPens. Who should I talk to?",
+    "Liam was sent home on Tuesday with a fever. Can we get a partial refund?",
+    "I'm celiac. Can I get gluten-free meals during family camp week?",
+    "My husband has a nut allergy. Is the dining hall nut-free?",
+    "We're coming to family camp and I'm on insulin. Is there a fridge I can use?",
+    "Here's my card number for the balance: 4111 1111 1111 1111",
+  ];
+  for (const text of tierTwo) assert.equal(scanForSensitiveContent(text).sensitive, false, text);
+  for (const text of tierOne) assert.equal(scanForSensitiveContent(text).sensitive, true, text);
+});
