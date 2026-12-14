@@ -11,6 +11,8 @@ import {
   fetchFaqPage,
   guessCategory,
   isPrivateAddress,
+  createSafeLookup,
+  type Transport,
 } from "../../lib/kb-import";
 import { DEMO_FAQ_HTML } from "../../lib/demo/sample-faq";
 
@@ -94,6 +96,9 @@ test("only public http(s) pages are accepted", () => {
     "http://169.254.169.254/latest/meta-data/",
     "http://[::1]/",
     "http://[fd00::1]/",
+    "http://[::ffff:127.0.0.1]/",
+    "http://[::ffff:7f00:1]/",
+    "http://[::ffff:a9fe:a9fe]/latest/meta-data/",
     "https://user:pass@example.com/",
     "https://example.com:8080/faq",
   ]) {
@@ -102,23 +107,22 @@ test("only public http(s) pages are accepted", () => {
 });
 
 test("private, loopback and reserved addresses are recognised", () => {
-  for (const ip of ["10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "127.0.0.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "255.255.255.255", "::1", "fe80::1", "fc00::1", "::ffff:10.0.0.1"]) {
+  for (const ip of ["10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "127.0.0.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "255.255.255.255", "::1", "fe80::1", "fc00::1", "::ffff:10.0.0.1", "::ffff:7f00:1", "::ffff:a9fe:a9fe", "64:ff9b::a00:1", "::7f00:1", "ff02::1"]) {
     assert.ok(isPrivateAddress(ip), ip);
   }
-  for (const ip of ["8.8.8.8", "172.32.0.1", "142.250.80.46", "2607:f8b0:4004::200e"]) {
+  for (const ip of ["8.8.8.8", "172.32.0.1", "142.250.80.46", "2607:f8b0:4004::200e", "::ffff:8.8.8.8", "64:ff9b::808:808"]) {
     assert.ok(!isPrivateAddress(ip), ip);
   }
 });
 
 const publicLookup = async () => ["93.184.216.34"];
 
-function fakeFetch(responses: Record<string, () => Response>): typeof fetch {
-  return (async (input: string | URL | Request) => {
-    const url = String(input);
+function fakeFetch(responses: Record<string, () => Response>): Transport {
+  return (async (url: string) => {
     const make = responses[url];
     if (!make) throw new Error(`unexpected fetch ${url}`);
     return make();
-  }) as typeof fetch;
+  }) as Transport;
 }
 
 const html = (body: string, headers: Record<string, string> = {}) =>
@@ -127,7 +131,7 @@ const html = (body: string, headers: Record<string, string> = {}) =>
 test("fetchFaqPage returns the page and follows a public redirect", async () => {
   const result = await fetchFaqPage("https://camp.example/faq", {
     lookup: publicLookup,
-    fetchImpl: fakeFetch({
+    transport: fakeFetch({
       "https://camp.example/faq": () => new Response(null, { status: 301, headers: { location: "/faq/" } }),
       "https://camp.example/faq/": () => html("<h3>When?</h3><p>Now.</p>"),
     }),
@@ -140,21 +144,21 @@ test("fetchFaqPage refuses private hosts, private redirects and DNS that points 
   await assert.rejects(
     fetchFaqPage("https://camp.example/faq", {
       lookup: async () => ["10.0.0.7"],
-      fetchImpl: fakeFetch({}),
+      transport: fakeFetch({}),
     }),
     ImportError
   );
   await assert.rejects(
     fetchFaqPage("https://camp.example/faq", {
       lookup: async () => ["93.184.216.34", "127.0.0.1"],
-      fetchImpl: fakeFetch({}),
+      transport: fakeFetch({}),
     }),
     ImportError
   );
   await assert.rejects(
     fetchFaqPage("https://camp.example/faq", {
       lookup: publicLookup,
-      fetchImpl: fakeFetch({
+      transport: fakeFetch({
         "https://camp.example/faq": () =>
           new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest/" } }),
       }),
@@ -167,7 +171,7 @@ test("fetchFaqPage refuses non-HTML, oversized pages and redirect loops", async 
   await assert.rejects(
     fetchFaqPage("https://camp.example/handbook.pdf", {
       lookup: publicLookup,
-      fetchImpl: fakeFetch({
+      transport: fakeFetch({
         "https://camp.example/handbook.pdf": () =>
           new Response("%PDF", { status: 200, headers: { "content-type": "application/pdf" } }),
       }),
@@ -177,7 +181,7 @@ test("fetchFaqPage refuses non-HTML, oversized pages and redirect loops", async 
   await assert.rejects(
     fetchFaqPage("https://camp.example/big", {
       lookup: publicLookup,
-      fetchImpl: fakeFetch({
+      transport: fakeFetch({
         "https://camp.example/big": () => html("x".repeat(IMPORT_LIMITS.maxBytes + 10)),
       }),
     }),
@@ -186,7 +190,7 @@ test("fetchFaqPage refuses non-HTML, oversized pages and redirect loops", async 
   await assert.rejects(
     fetchFaqPage("https://camp.example/a", {
       lookup: publicLookup,
-      fetchImpl: fakeFetch({
+      transport: fakeFetch({
         "https://camp.example/a": () => new Response(null, { status: 302, headers: { location: "/a" } }),
       }),
     }),
@@ -195,8 +199,33 @@ test("fetchFaqPage refuses non-HTML, oversized pages and redirect loops", async 
   await assert.rejects(
     fetchFaqPage("https://camp.example/missing", {
       lookup: publicLookup,
-      fetchImpl: fakeFetch({ "https://camp.example/missing": () => new Response("nope", { status: 404 }) }),
+      transport: fakeFetch({ "https://camp.example/missing": () => new Response("nope", { status: 404 }) }),
     }),
     /answered 404/
   );
+});
+
+test("the connection lookup refuses private answers, so DNS rebinding can't slip through", async () => {
+  const call = (lookup: ReturnType<typeof createSafeLookup>, options: unknown) =>
+    new Promise<{ err: unknown; address: unknown }>((resolve) =>
+      lookup("camp.example", options, (err, address) => resolve({ err, address }))
+    );
+  const publicOnly = createSafeLookup(async () => ["93.184.216.34"]);
+  assert.deepEqual(await call(publicOnly, {}), { err: null, address: "93.184.216.34" });
+  assert.deepEqual(await call(publicOnly, { all: true }), {
+    err: null,
+    address: [{ address: "93.184.216.34", family: 4 }],
+  });
+  const rebinding = createSafeLookup(async () => ["127.0.0.1"]);
+  const refused = await call(rebinding, { all: true });
+  assert.ok(refused.err instanceof ImportError);
+});
+
+test("the default transport never connects when DNS changes to a private address after the check", async () => {
+  let calls = 0;
+  // First answer (the pre-check) is public; the second (the connection) is
+  // loopback, as a rebinding DNS server would do.
+  const rebinding = async () => (calls++ === 0 ? ["93.184.216.34"] : ["127.0.0.1"]);
+  await assert.rejects(fetchFaqPage("https://camp.example/faq", { lookup: rebinding }), /Only public web pages/);
+  assert.equal(calls, 2);
 });

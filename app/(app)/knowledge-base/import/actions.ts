@@ -18,12 +18,19 @@ import {
 import { KNOWLEDGE_CATEGORY_LABELS } from "@/lib/labels";
 import type { KnowledgeCategory } from "@/lib/supabase/database.types";
 
+export interface ReviewEntry extends ImportedEntry {
+  /** False when the director unticked it; absent means ticked. */
+  include?: boolean;
+}
+
 export interface ImportPreviewState {
   sourceUrl?: string;
-  entries?: ImportedEntry[];
+  entries?: ReviewEntry[];
   /** How long finding the entries took, for the setup-time measure. */
   elapsedMs?: number;
   error?: string;
+  /** When this state was made, so the form shows the newest of preview/save. */
+  at?: number;
 }
 
 async function requireDirector() {
@@ -45,7 +52,7 @@ export async function previewFaqImport(
   const started = Date.now();
   const raw = field(formData, "url");
   const check = checkImportUrl(raw);
-  if (!check.ok) return { error: check.error, sourceUrl: raw };
+  if (!check.ok) return { error: check.error, sourceUrl: raw, at: Date.now() };
 
   let html: string;
   let sourceUrl = check.url.toString();
@@ -61,6 +68,7 @@ export async function previewFaqImport(
     return {
       sourceUrl: raw,
       error: error instanceof ImportError ? error.message : "We couldn't load that page. Try again.",
+      at: Date.now(),
     };
   }
 
@@ -70,29 +78,52 @@ export async function previewFaqImport(
       sourceUrl,
       error:
         "We couldn't find questions and answers on that page. Try the page that lists your FAQ, or add entries by hand.",
+      at: Date.now(),
     };
   }
-  return { sourceUrl, entries, elapsedMs: Date.now() - started };
+  const at = Date.now();
+  return { sourceUrl, entries, elapsedMs: at - started, at };
 }
 
 const CATEGORIES = new Set(Object.keys(KNOWLEDGE_CATEGORY_LABELS));
 
-/** Saves the entries the director kept, skipping titles the camp already has. */
-export async function saveImportedEntries(formData: FormData) {
+/**
+ * Saves the entries the director kept, skipping titles the camp already has.
+ * If the database refuses, the reviewed form comes back with the director's
+ * edits and an error, so nothing they changed is lost.
+ */
+export async function saveImportedEntries(
+  _prev: ImportPreviewState,
+  formData: FormData
+): Promise<ImportPreviewState> {
   const { supabase, campId } = await requireDirector();
 
   const count = Math.min(Number(field(formData, "count")) || 0, IMPORT_LIMITS.maxEntries);
-  const picked: Array<{ title: string; content: string; category: KnowledgeCategory }> = [];
+  const reviewed: ReviewEntry[] = [];
   for (let i = 0; i < count; i++) {
-    if (field(formData, `include-${i}`) !== "on") continue;
-    const title = field(formData, `title-${i}`).trim().slice(0, 200);
-    const content = field(formData, `content-${i}`).trim().slice(0, 5000);
     const rawCategory = field(formData, `category-${i}`);
-    const category = (CATEGORIES.has(rawCategory) ? rawCategory : "other") as KnowledgeCategory;
-    if (title && content) picked.push({ title, content, category });
+    reviewed.push({
+      include: field(formData, `include-${i}`) === "on",
+      title: field(formData, `title-${i}`).trim().slice(0, 200),
+      content: field(formData, `content-${i}`).trim().slice(0, 5000),
+      category: (CATEGORIES.has(rawCategory) ? rawCategory : "other") as KnowledgeCategory,
+    });
   }
+  const sourceUrl = field(formData, "source_url");
+  const picked = reviewed.filter((entry) => entry.include && entry.title && entry.content);
+  const keepReview = (error: string): ImportPreviewState => ({
+    sourceUrl,
+    entries: reviewed,
+    error,
+    at: Date.now(),
+  });
 
-  const { data: existing } = await supabase.from("knowledge_base").select("title").eq("camp_id", campId);
+  const { data: existing, error: readError } = await supabase
+    .from("knowledge_base")
+    .select("title")
+    .eq("camp_id", campId);
+  if (readError) return keepReview("We couldn't save just now. Your changes are still here; try again.");
+
   const existingTitles = new Set((existing ?? []).map((e) => e.title.toLowerCase()));
   const rows = picked
     .filter((entry) => {
@@ -101,9 +132,12 @@ export async function saveImportedEntries(formData: FormData) {
       existingTitles.add(key);
       return true;
     })
-    .map((entry) => ({ camp_id: campId, ...entry }));
+    .map(({ title, content, category }) => ({ camp_id: campId, title, content, category }));
 
-  if (rows.length > 0) await supabase.from("knowledge_base").insert(rows);
+  if (rows.length > 0) {
+    const { error } = await supabase.from("knowledge_base").insert(rows);
+    if (error) return keepReview("We couldn't save just now. Your changes are still here; try again.");
+  }
 
   revalidatePath("/knowledge-base");
   revalidatePath("/dashboard");

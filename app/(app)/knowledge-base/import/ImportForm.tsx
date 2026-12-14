@@ -8,8 +8,11 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { KNOWLEDGE_CATEGORY_LABELS } from "@/lib/labels";
 
 export function ImportForm({ exampleUrl }: { exampleUrl: string }) {
-  const [state, preview] = useActionState<ImportPreviewState, FormData>(previewFaqImport, {});
-  const entries = state.entries ?? [];
+  const [previewState, preview] = useActionState<ImportPreviewState, FormData>(previewFaqImport, {});
+  const [saveState, save] = useActionState<ImportPreviewState, FormData>(saveImportedEntries, {});
+  // A failed save returns the director's edits; a newer preview replaces them.
+  const review = (saveState.at ?? 0) > (previewState.at ?? 0) ? saveState : previewState;
+  const entries = review.entries ?? [];
 
   return (
     <div className="space-y-6">
@@ -23,7 +26,8 @@ export function ImportForm({ exampleUrl }: { exampleUrl: string }) {
               type="text"
               inputMode="url"
               autoComplete="url"
-              defaultValue={state.sourceUrl ?? ""}
+              defaultValue={previewState.sourceUrl ?? ""}
+              key={previewState.at ?? 0}
               placeholder={exampleUrl}
               required
             />
@@ -32,11 +36,7 @@ export function ImportForm({ exampleUrl }: { exampleUrl: string }) {
               every entry before anything is saved.
             </p>
           </div>
-          {state.error ? (
-            <p role="alert" className="text-sm text-danger">
-              {state.error}
-            </p>
-          ) : null}
+          {previewState.error ? <p className="text-sm text-danger">{previewState.error}</p> : null}
           <SubmitButton pendingText="Reading the page..." className="w-full sm:w-auto">
             Find questions
           </SubmitButton>
@@ -44,13 +44,14 @@ export function ImportForm({ exampleUrl }: { exampleUrl: string }) {
       </Card>
 
       {entries.length > 0 ? (
-        <form action={saveImportedEntries} className="space-y-4">
+        // Keyed by the state's time so a returned state resets the fields to it.
+        <form key={review.at ?? 0} action={save} className="space-y-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="font-semibold text-foreground">
               Found {entries.length} {entries.length === 1 ? "entry" : "entries"}
             </h2>
-            {state.elapsedMs !== undefined ? (
-              <p className="text-sm text-muted">Read in {(state.elapsedMs / 1000).toFixed(1)} s</p>
+            {review.elapsedMs !== undefined ? (
+              <p className="text-sm text-muted">Read in {(review.elapsedMs / 1000).toFixed(1)} s</p>
             ) : null}
           </div>
           <p className="text-sm text-muted">
@@ -58,13 +59,14 @@ export function ImportForm({ exampleUrl }: { exampleUrl: string }) {
             used exactly as written here when drafting replies.
           </p>
           <input type="hidden" name="count" value={entries.length} />
+          <input type="hidden" name="source_url" value={review.sourceUrl ?? ""} />
           {entries.map((entry, i) => (
-            <Card key={`${i}-${entry.title}`} className="space-y-3">
+            <Card key={i} className="space-y-3">
               <label className="flex items-center gap-2 text-sm font-medium text-foreground">
                 <input
                   type="checkbox"
                   name={`include-${i}`}
-                  defaultChecked
+                  defaultChecked={entry.include !== false}
                   className="h-4 w-4 accent-[var(--color-primary)]"
                   aria-label={`Include "${entry.title}"`}
                 />
@@ -92,6 +94,9 @@ export function ImportForm({ exampleUrl }: { exampleUrl: string }) {
               </div>
             </Card>
           ))}
+          {review === saveState && saveState.error ? (
+            <p className="text-sm text-danger">{saveState.error}</p>
+          ) : null}
           <SubmitButton pendingText="Saving..." className="w-full sm:w-auto">
             Save to knowledge base
           </SubmitButton>

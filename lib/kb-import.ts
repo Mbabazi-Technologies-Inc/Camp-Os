@@ -6,7 +6,10 @@
 // them. This module has no Next or Supabase imports so it can be unit-tested.
 
 import { lookup as dnsLookup } from "node:dns/promises";
+import http from "node:http";
+import https from "node:https";
 import { isIP } from "node:net";
+import { Readable } from "node:stream";
 import type { KnowledgeCategory } from "@/lib/supabase/database.types";
 
 export interface ImportedEntry {
@@ -84,6 +87,30 @@ const PRIVATE_V4: Array<[string, number]> = [
   ["224.0.0.0", 3], // multicast and reserved, through 255.255.255.255
 ];
 
+/** The 16 bytes of an IPv6 address, or null if it can't be read. */
+function ipv6Bytes(ip: string): number[] | null {
+  let text = ip.toLowerCase().split("%")[0];
+  const v4 = text.match(/(\d+\.\d+\.\d+\.\d+)$/);
+  if (v4) {
+    const n = ipv4ToInt(v4[1]);
+    text = text.slice(0, -v4[1].length) + `${(n >>> 16).toString(16)}:${(n & 0xffff).toString(16)}`;
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 0) return null;
+  const groups = [...head, ...Array(halves.length === 2 ? missing : 0).fill("0"), ...tail];
+  const bytes: number[] = [];
+  for (const group of groups) {
+    if (!/^[0-9a-f]{1,4}$/.test(group)) return null;
+    const value = parseInt(group, 16);
+    bytes.push(value >> 8, value & 0xff);
+  }
+  return bytes;
+}
+
 /** True for loopback, private, link-local, carrier-grade NAT and reserved addresses. */
 export function isPrivateAddress(ip: string): boolean {
   const version = isIP(ip);
@@ -95,13 +122,20 @@ export function isPrivateAddress(ip: string): boolean {
     });
   }
   if (version === 6) {
-    const lower = ip.toLowerCase();
-    const mapped = lower.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (mapped) return isPrivateAddress(mapped[1]);
-    if (lower === "::" || lower === "::1") return true;
-    const first = parseInt(lower.split(":")[0] || "0", 16);
+    const bytes = ipv6Bytes(ip);
+    if (!bytes) return true;
+    const zeros = (from: number, to: number) => bytes.slice(from, to).every((b) => b === 0);
+    const embeddedV4 = bytes.slice(12).join(".");
+    // ::ffff:a.b.c.d, however it is written ("::ffff:7f00:1" is 127.0.0.1).
+    if (zeros(0, 10) && bytes[10] === 0xff && bytes[11] === 0xff) return isPrivateAddress(embeddedV4);
+    // ::, ::1 and the old IPv4-compatible ::a.b.c.d form.
+    if (zeros(0, 12)) return true;
+    // 64:ff9b::/96, the NAT64 prefix, reaches the embedded IPv4 address.
+    if (bytes[0] === 0x00 && bytes[1] === 0x64 && bytes[2] === 0xff && bytes[3] === 0x9b && zeros(4, 12)) {
+      return isPrivateAddress(embeddedV4);
+    }
     // fc00::/7 unique local, fe80::/10 link-local, ff00::/8 multicast.
-    return (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80 || (first & 0xff00) === 0xff00;
+    return (bytes[0] & 0xfe) === 0xfc || (bytes[0] === 0xfe && (bytes[1] & 0xc0) === 0x80) || bytes[0] === 0xff;
   }
   return true; // not an IP at all: refuse rather than guess
 }
@@ -113,16 +147,85 @@ const defaultLookup: LookupFn = async (host) =>
 
 export class ImportError extends Error {}
 
+const PRIVATE_HOST_MESSAGE = "Only public web pages can be imported.";
+
+type LookupCallback = (
+  err: NodeJS.ErrnoException | null,
+  address?: string | Array<{ address: string; family: number }>,
+  family?: number
+) => void;
+
+/**
+ * A `lookup` for Node's http/https that resolves the host itself and refuses
+ * the connection if any address is private. Because the socket connects to
+ * the address this returns, a DNS answer can't change between the check and
+ * the connection (DNS rebinding).
+ */
+export function createSafeLookup(resolve: LookupFn = defaultLookup) {
+  return (hostname: string, options: unknown, callback: LookupCallback) => {
+    const wantsAll = typeof options === "object" && options !== null && (options as { all?: boolean }).all;
+    resolve(hostname).then(
+      (addresses) => {
+        if (addresses.length === 0 || addresses.some(isPrivateAddress)) {
+          callback(new ImportError(PRIVATE_HOST_MESSAGE));
+        } else if (wantsAll) {
+          callback(null, addresses.map((address) => ({ address, family: isIP(address) })));
+        } else {
+          callback(null, addresses[0], isIP(addresses[0]));
+        }
+      },
+      (error: NodeJS.ErrnoException) => callback(error)
+    );
+  };
+}
+
+export type Transport = (
+  url: string,
+  init: { signal: AbortSignal; headers: Record<string, string> }
+) => Promise<Response>;
+
+/** GET over Node's http/https, connecting only to addresses the safe lookup allowed. */
+export function createSafeTransport(resolve: LookupFn = defaultLookup): Transport {
+  const lookup = createSafeLookup(resolve);
+  return (url, init) =>
+    new Promise((resolvePromise, reject) => {
+      const target = new URL(url);
+      const client = target.protocol === "https:" ? https : http;
+      const request = client.request(
+        target,
+        { method: "GET", headers: init.headers, signal: init.signal, lookup: lookup as never },
+        (res) => {
+          const headers = new Headers();
+          for (const [key, value] of Object.entries(res.headers)) {
+            if (value !== undefined) headers.set(key, Array.isArray(value) ? value.join(", ") : String(value));
+          }
+          const status = res.statusCode ?? 502;
+          const noBody = status < 200 || status === 204 || status === 205 || status === 304 || (status >= 300 && status < 400);
+          if (noBody) res.resume();
+          resolvePromise(
+            new Response(noBody ? null : (Readable.toWeb(res) as ReadableStream<Uint8Array>), {
+              status: Math.max(status, 200),
+              headers,
+            })
+          );
+        }
+      );
+      request.on("error", reject);
+      request.end();
+    });
+}
+
 /**
  * Fetches a public web page as text. Every hop (including redirects) is
- * checked again, and every address the host resolves to must be public.
+ * checked again, every address the host resolves to must be public, and the
+ * connection itself goes only to a checked address.
  */
 export async function fetchFaqPage(
   rawUrl: string,
-  options: { fetchImpl?: typeof fetch; lookup?: LookupFn } = {}
+  options: { transport?: Transport; lookup?: LookupFn } = {}
 ): Promise<{ html: string; finalUrl: string }> {
-  const fetchImpl = options.fetchImpl ?? fetch;
   const lookup = options.lookup ?? defaultLookup;
+  const transport = options.transport ?? createSafeTransport(lookup);
   const signal = AbortSignal.timeout(IMPORT_LIMITS.timeoutMs);
 
   let current = rawUrl;
@@ -138,18 +241,18 @@ export async function fetchFaqPage(
         throw new ImportError("We couldn't find that website. Check the address and try again.");
       }
       if (addresses.length === 0 || addresses.some(isPrivateAddress)) {
-        throw new ImportError("Only public web pages can be imported.");
+        throw new ImportError(PRIVATE_HOST_MESSAGE);
       }
     }
 
     let response: Response;
     try {
-      response = await fetchImpl(check.url.toString(), {
-        redirect: "manual",
+      response = await transport(check.url.toString(), {
         signal,
-        headers: { accept: "text/html,application/xhtml+xml" },
+        headers: { accept: "text/html,application/xhtml+xml", "accept-encoding": "identity" },
       });
     } catch (error) {
+      if (error instanceof ImportError) throw error;
       if ((error as Error)?.name === "TimeoutError" || (error as Error)?.name === "AbortError") {
         throw new ImportError("That page took too long to load. Try again, or add entries by hand.");
       }
