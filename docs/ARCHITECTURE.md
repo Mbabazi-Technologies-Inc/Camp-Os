@@ -385,8 +385,11 @@ SPEC.md "Human-only steps", README and the code:
    - Add the starter pack; paste a test email (made-up content, no real family data) → draft
      appears; approve → status approved.
    - Invite a staff address; sign up with it → joins as staff; staff see "Only directors can manage billing".
-   - Stripe test mode: subscribe → webhook 200 → status `active`; cancel in portal →
-     `canceled`.
+   - Stripe test mode, new camp mid-trial: subscribe → webhook 200 → status stays
+     `trialing` with `stripe_customer_id` and `stripe_subscription_id` set (Checkout keeps
+     the remaining trial; see flow 6). Cancel in the portal → `canceled`.
+   - Stripe test mode, a camp whose trial has under ~49 h left (or has ended): subscribe →
+     paid → status `active`.
    - If Gmail is connected: sync → emails appear; approve → reply in Gmail Drafts, not Sent.
 9. Record the production URL, plan choices and date in #19.
 
@@ -432,7 +435,7 @@ flowchart TD
   C["4. Engineering: smoke test on prod<br/>(checklist above)"] --> D
   E["5. Engineering before real family data:<br/>#26 tokens/director-only, #27 privacy draft,<br/>#20 cost cap, #29 RLS tests"] --> D
   D["6. Pilot: Mill Stream on production<br/>paste mode, or Gmail as a Google test user"] --> F
-  F["7. First outside camp: trial → Subscribe<br/>(Checkout → webhook → active)"]
+  F["7. First outside camp: trial → Subscribe<br/>(Checkout → webhook;<br/>active once the trial ends)"]
   G["8. In parallel for camps 2+:<br/>#25 forward-to-inbox, #23 first-run checklist,<br/>#15 approval log, #16 portal URL"] -.-> F
 ```
 
@@ -449,8 +452,9 @@ flowchart TD
 6. **Pilot** at Mill Stream on production for two weeks (revenue plan), using paste mode or
    Gmail with the camp's account as a Google test user. Collect a labelled, anonymised email
    set for the guard.
-7. **First outside camp**: trial, then Subscribe in `/settings/billing` → Checkout → webhook
-   → `active`.
+7. **First outside camp**: trial, then Subscribe in `/settings/billing` → Checkout → webhook.
+   Subscribing mid-trial keeps the trial (status stays `trialing` with a subscription);
+   Stripe charges, and the camp turns `active`, when the trial ends.
 8. **In parallel, for camps 2 to 10**: #25 forward-to-inbox (removes the Google ceiling),
    #23 first-run checklist, #15 approval log, #16 registration-portal URL, #14 PDF import,
    #17, #18, #24, #30.
