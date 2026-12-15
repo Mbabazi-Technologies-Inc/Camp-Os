@@ -16,6 +16,11 @@ export const brand = {
   // Placeholders until the final name and domain are chosen.
   supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim() || "support@example.com",
   websiteUrl: process.env.NEXT_PUBLIC_WEBSITE_URL?.trim() || "https://example.com",
+  /** The company that makes the product, credited on the sign-in page. */
+  company: {
+    name: "Mbabazi Technologies Inc",
+    url: "https://www.mbabazitechnologies.com",
+  },
   /** Brand colours used by the generated app icon, favicon and manifest. */
   colors: {
     primary: "#14586b",

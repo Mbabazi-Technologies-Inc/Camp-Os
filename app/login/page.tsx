@@ -8,6 +8,7 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { Mail, Sparkles, FlaskConical } from "lucide-react";
 import type { Metadata } from "next";
 import { brand } from "@/lib/brand";
+import { CompanyCredit } from "@/components/CompanyCredit";
 
 export async function generateMetadata({
   searchParams,
@@ -71,7 +72,10 @@ export default async function LoginPage({
           </ul>
         </div>
 
-        <p className="relative text-xs text-white/60">&copy; {new Date().getFullYear()} {brand.name}</p>
+        <div className="relative flex flex-col gap-1 text-xs text-white/70">
+          <CompanyCredit />
+          <p className="text-white/60">&copy; {new Date().getFullYear()} {brand.company.name}</p>
+        </div>
       </div>
 
       {/* Form panel */}
@@ -198,6 +202,9 @@ export default async function LoginPage({
                 </Link>
               </>
             )}
+          </p>
+          <p className="text-center text-xs text-muted mt-8 lg:hidden">
+            <CompanyCredit className="text-foreground/70" />
           </p>
         </div>
       </div>
