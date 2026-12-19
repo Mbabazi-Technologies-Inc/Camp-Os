@@ -2,6 +2,7 @@ import { todayISODate } from "@/lib/dates";
 import { getOpenAIClient } from "@/lib/openai";
 import { isOpenAIConfigured } from "@/lib/env";
 import { analyzeOffline } from "./offline";
+import { portalPromptLine } from "@/lib/registration-portal";
 import type { EmailCategory, EmailUrgency } from "@/lib/supabase/database.types";
 
 export interface KnowledgeSnippet {
@@ -65,6 +66,8 @@ export async function analyzeAndDraftEmail(input: {
   subject?: string | null;
   knowledgeBase: KnowledgeSnippet[];
   instructions?: string;
+  /** The camp's registration portal (e.g. CampBrain); drafts point form, payment and account questions to it. */
+  registrationPortalUrl?: string | null;
 }): Promise<EmailAnalysis> {
   // No key configured: fall back to deterministic rules so the assistant can
   // still be walked through end to end.
@@ -80,6 +83,7 @@ export async function analyzeAndDraftEmail(input: {
   const userMessage = [
     `TODAY'S DATE: ${today}`,
     `CAMP KNOWLEDGE BASE:\n${buildKnowledgeBaseText(input.knowledgeBase)}`,
+    input.registrationPortalUrl ? portalPromptLine(input.registrationPortalUrl) : null,
     input.senderName ? `SENDER NAME: ${input.senderName}` : null,
     input.subject ? `SUBJECT: ${input.subject}` : null,
     `INCOMING EMAIL:\n${input.originalEmail.slice(0, 15000)}`,

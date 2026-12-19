@@ -80,6 +80,14 @@ alter table public.camps
 alter table public.camps add column if not exists stripe_customer_id text;
 alter table public.camps add column if not exists stripe_subscription_id text;
 
+-- Registration portal (e.g. CampBrain). Drafts send form, payment and account
+-- questions there. Directors set it in Settings; only http(s) links.
+alter table public.camps add column if not exists registration_portal_url text;
+alter table public.camps drop constraint if exists camps_registration_portal_url_check;
+alter table public.camps add constraint camps_registration_portal_url_check
+  check (registration_portal_url is null
+         or (registration_portal_url ~* '^https?://[^\s/]+' and length(registration_portal_url) <= 500));
+
 create unique index if not exists camps_stripe_customer_id_idx
   on public.camps (stripe_customer_id);
 create unique index if not exists camps_stripe_subscription_id_idx
@@ -94,10 +102,10 @@ create policy "Directors can update their camp" on public.camps
   with check (id = public.user_camp_id());
 
 -- Camps are created only by the signup trigger, and directors may change only
--- the name. Billing columns are written by the Stripe webhook through the
+-- the name and the registration portal link. Billing columns are written by the Stripe webhook through the
 -- service role, so a director can't mark their own camp as paid.
 revoke insert, update, delete on public.camps from anon, authenticated;
-grant update (name) on public.camps to authenticated;
+grant update (name, registration_portal_url) on public.camps to authenticated;
 
 alter table public.profiles enable row level security;
 

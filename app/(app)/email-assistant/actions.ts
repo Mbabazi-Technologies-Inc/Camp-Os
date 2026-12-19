@@ -21,6 +21,15 @@ async function fetchKnowledgeBase(supabase: Supabase, campId: string) {
   return data ?? [];
 }
 
+async function fetchRegistrationPortalUrl(supabase: Supabase, campId: string) {
+  const { data } = await supabase
+    .from("camps")
+    .select("registration_portal_url")
+    .eq("id", campId)
+    .maybeSingle();
+  return data?.registration_portal_url ?? null;
+}
+
 function revalidateEmailViews(id?: string) {
   revalidatePath("/email-assistant");
   revalidatePath("/dashboard");
@@ -52,6 +61,7 @@ export async function createEmailDraft(formData: FormData) {
   const subject = field(formData, "subject").trim() || null;
 
   const knowledgeBase = await fetchKnowledgeBase(supabase, campId);
+  const registrationPortalUrl = await fetchRegistrationPortalUrl(supabase, campId);
 
   let analysis: EmailAnalysis;
   try {
@@ -60,6 +70,7 @@ export async function createEmailDraft(formData: FormData) {
       senderName,
       subject,
       knowledgeBase,
+      registrationPortalUrl,
     });
   } catch {
     redirect(
@@ -164,6 +175,7 @@ export async function regenerateDraft(id: string, formData: FormData) {
 
   const instructions = field(formData, "instructions").trim();
   const knowledgeBase = await fetchKnowledgeBase(supabase, campId);
+  const registrationPortalUrl = await fetchRegistrationPortalUrl(supabase, campId);
 
   let analysis: EmailAnalysis;
   try {
@@ -172,6 +184,7 @@ export async function regenerateDraft(id: string, formData: FormData) {
       senderName: draft.sender_name,
       subject: draft.subject,
       knowledgeBase,
+      registrationPortalUrl,
       instructions: instructions || undefined,
     });
   } catch {
@@ -264,6 +277,7 @@ export async function syncGmailInbox() {
     const known = new Set((existing ?? []).map((e) => e.gmail_message_id));
 
     const knowledgeBase = await fetchKnowledgeBase(supabase, campId);
+    const registrationPortalUrl = await fetchRegistrationPortalUrl(supabase, campId);
 
     for (const summary of messages) {
       if (known.has(summary.id)) {
@@ -286,6 +300,7 @@ export async function syncGmailInbox() {
           senderName: message.fromName,
           subject: message.subject,
           knowledgeBase,
+          registrationPortalUrl,
         });
       } catch {
         continue; // Leave it for the next sync rather than failing the batch.

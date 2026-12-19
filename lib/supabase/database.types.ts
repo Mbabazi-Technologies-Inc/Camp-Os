@@ -49,6 +49,7 @@ export interface Database {
           trial_ends_at: string;
           stripe_customer_id: string | null;
           stripe_subscription_id: string | null;
+          registration_portal_url: string | null;
         };
         Insert: Partial<Database["public"]["Tables"]["camps"]["Row"]> & {
           owner_id: string;

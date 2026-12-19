@@ -190,6 +190,8 @@ export function buildSeed(): Record<string, DemoRow[]> {
         trial_ends_at: isoTime(60 * 24 * 14),
         stripe_customer_id: null,
         stripe_subscription_id: null,
+        // A sample portal so the demo shows drafts linking to it.
+        registration_portal_url: "https://register.example.com/demo-camp",
       },
     ],
 

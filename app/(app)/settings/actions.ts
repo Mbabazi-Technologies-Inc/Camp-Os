@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { requireWritableCamp } from "@/lib/auth";
 import { field } from "@/lib/form";
 import { brand } from "@/lib/brand";
+import { parsePortalUrl } from "@/lib/registration-portal";
 
 export async function updateCampName(formData: FormData) {
   const { supabase, campId, role } = await requireWritableCamp();
@@ -17,6 +18,36 @@ export async function updateCampName(formData: FormData) {
 
   revalidatePath("/settings");
   revalidatePath("/", "layout");
+}
+
+export async function updateRegistrationPortal(formData: FormData) {
+  const { supabase, campId, role } = await requireWritableCamp();
+  if (role !== "director") {
+    redirect("/settings?error=" + encodeURIComponent("Only directors can change the registration portal link."));
+  }
+
+  const result = parsePortalUrl(field(formData, "registration_portal_url"));
+  if (!result.ok) {
+    redirect("/settings?error=" + encodeURIComponent(result.error));
+  }
+
+  const { error } = await supabase
+    .from("camps")
+    .update({ registration_portal_url: result.url })
+    .eq("id", campId);
+  if (error) {
+    redirect("/settings?error=" + encodeURIComponent("Couldn't save the registration portal link. Please try again."));
+  }
+
+  revalidatePath("/settings");
+  redirect(
+    "/settings?notice=" +
+      encodeURIComponent(
+        result.url
+          ? "Registration portal saved. Drafts about forms, payments and accounts will link to it."
+          : "Registration portal link removed."
+      )
+  );
 }
 
 export async function inviteMember(formData: FormData) {
