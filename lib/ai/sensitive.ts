@@ -297,13 +297,39 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
  * years ("$250", "2027") don't count. Any other number errs on the safe side.
  */
 function bankingNumberSupplied(text: string): boolean {
-  const runs = text.match(/(?<![$\d,.])\d{3,}(?![\d.,]*\s*\$)/g) ?? [];
-  return runs.some((run) => !/^(19|20)\d{2}$/.test(run));
+  for (const match of text.matchAll(/(?<![$\d,.])\d{3,}(?![\d.,]*\s*\$)/g)) {
+    const run = match[0];
+    if (!/^(19|20)\d{2}$/.test(run)) return true;
+    // A year-shaped number right after a code label is the code itself
+    // ("security code 2027", "PIN: 1999"), not a year.
+    const before = text.slice(Math.max(0, (match.index ?? 0) - 30), match.index);
+    if (CODE_LABEL_BEFORE.test(before)) return true;
+  }
+  return false;
 }
 
-/** A dose ("10mg", "2 puffs", "5 ml") is always someone's own medical detail. */
+const CODE_LABEL_BEFORE =
+  /\b(cvv|cvc|cvv2|security code|code|pin|account|acct|transit|institution|routing|card|number|no\.?|#)\s*(is|=|:|-)?\s*$/i;
+
+/** A dose ("10mg", "2 puffs") is always someone's own medical detail. */
 const DOSAGE_PATTERN =
-  /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half)\s?(mg|mcg|µg|ml|mL|cc|units?|iu|puffs?|tablets?|pills?|capsules?)\b/i;
+  /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half)\s?(mg|mcg|µg|units?|iu|puffs?|tablets?|pills?|capsules?)\b/i;
+/**
+ * A volume ("5 ml", "10cc") counts as a dose unless the email is plainly about
+ * a container or toiletry (a 500ml water bottle, 100 ml sunscreen) and has no
+ * medical context. Unknown cases stay tier 1, since drug names can't be listed.
+ */
+const VOLUME_PATTERN = /\b\d+(\.\d+)?\s?(ml|cc)\b/i;
+const DOSE_CONTEXT = /\b(dose|doses|dosage|syrup|liquid medicine|teaspoons?|tsp|twice a day|once a day|daily|every \d+ hours)\b/i;
+const CONTAINER_CONTEXT =
+  /\b(bottles?|water|drinks?|sunscreen|sunblock|shampoo|conditioner|soap|lotion|bug spray|insect repellent|toiletr(y|ies)|containers?|thermos|flask|cup|jug)\b/i;
+
+function containsDose(text: string): boolean {
+  if (DOSAGE_PATTERN.test(text)) return true;
+  if (!VOLUME_PATTERN.test(text)) return false;
+  const medical = DOSE_CONTEXT.test(text) || MEDICAL_PATTERNS.some((re) => re.test(text));
+  return medical || !CONTAINER_CONTEXT.test(text);
+}
 
 const TOPIC_WORDS =
   /\b(policy|policies|question|questions|query|inquiry|enquiry|storage|form|forms|info|information|procedure|procedures|rules|guidelines|handling|process|plan|plans|update)\b/i;
@@ -350,7 +376,7 @@ export function scanEmail(input: {
   // clause that mentions it reads as a question. A statement such as
   // "Allergies: peanuts. Medication: cetirizine 10mg daily." is someone's own
   // details, whoever it is about, even if a question follows it.
-  if (DOSAGE_PATTERN.test(text)) add("medical", true);
+  if (containsDose(text)) add("medical", true);
   else if (MEDICAL_PATTERNS.some((re) => re.test(text))) {
     add("medical", personal || hasStatementAbout(statementText, MEDICAL_PATTERNS));
   }

@@ -156,6 +156,8 @@ test("banking details stay tier 1 when stated or given with a number", () => {
     "What is the transit number? Mine is 00123, institution 004.",
     "Here's the card number and CVV for the deposit.",
     "My bank account number is on the attached form.",
+    "Can you charge the card on file with security code 2027?",
+    "The CVV is 1999.",
   ]) {
     assert.ok(scanForSensitiveContent(text).kinds.includes("payment"), text);
   }
@@ -307,4 +309,11 @@ test("Research's FAQ-based test set classifies as labelled", () => {
   ];
   for (const text of tierTwo) assert.equal(scanForSensitiveContent(text).sensitive, false, text);
   for (const text of tierOne) assert.equal(scanForSensitiveContent(text).sensitive, true, text);
+});
+
+test("container volumes aren't doses without medical context", () => {
+  assert.equal(scanForSensitiveContent("What size 500ml water bottle should campers pack?").sensitive, false);
+  assert.equal(scanForSensitiveContent("Is 100 ml sunscreen enough for a week?").sensitive, false);
+  assert.ok(scanForSensitiveContent("Please give 5 ml of the cough syrup at bedtime.").sensitive);
+  assert.ok(scanForSensitiveContent("10ml of amoxicillin twice a day, can the nurse do that?").sensitive);
 });
