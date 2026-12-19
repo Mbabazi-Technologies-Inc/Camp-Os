@@ -290,6 +290,17 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
   });
 }
 
+/**
+ * True when an email that names a banking detail (account, transit, CVV…) also
+ * carries a run of 3 or more digits anywhere, so "Is my CVV 123 needed?" and
+ * "What's the transit number? Mine is 00123." stay tier 1. Dollar amounts and
+ * years ("$250", "2027") don't count. Any other number errs on the safe side.
+ */
+function bankingNumberSupplied(text: string): boolean {
+  const runs = text.match(/(?<![$\d,.])\d{3,}(?![\d.,]*\s*\$)/g) ?? [];
+  return runs.some((run) => !/^(19|20)\d{2}$/.test(run));
+}
+
 /** A dose ("10mg", "2 puffs", "5 ml") is always someone's own medical detail. */
 const DOSAGE_PATTERN =
   /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half)\s?(mg|mcg|µg|ml|mL|cc|units?|iu|puffs?|tablets?|pills?|capsules?)\b/i;
@@ -343,8 +354,14 @@ export function scanEmail(input: {
   else if (MEDICAL_PATTERNS.some((re) => re.test(text))) {
     add("medical", personal || hasStatementAbout(statementText, MEDICAL_PATTERNS));
   }
-  // Card and bank numbers are someone's own details by definition.
-  if (containsCardNumber(text) || BANKING_PATTERNS.some((re) => re.test(text))) add("payment", true);
+  // Card and bank numbers are someone's own details by definition. Banking
+  // words alone ("What is the camp's bank account number for the deposit?",
+  // "Do you store the card number?") are a payment-procedure question: tier 1
+  // only when a clause states them or a number comes with them.
+  if (containsCardNumber(text)) add("payment", true);
+  else if (BANKING_PATTERNS.some((re) => re.test(text))) {
+    add("payment", hasStatementAbout(statementText, BANKING_PATTERNS) || bankingNumberSupplied(text));
+  }
   if (ALWAYS_PERSONAL_INCIDENT_PATTERNS.some((re) => re.test(text))) add("incident", true);
   else if (INCIDENT_PATTERNS.some((re) => re.test(text))) {
     add("incident", personal || hasStatementAbout(statementText, INCIDENT_PATTERNS));

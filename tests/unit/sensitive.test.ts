@@ -135,6 +135,35 @@ test("payment numbers are tier 1 even in a general-sounding email", () => {
   assert.deepEqual(scan.kinds, ["payment"]);
 });
 
+test("payment-procedure questions without any details are tier 2 (Codex, PR #21)", () => {
+  for (const text of [
+    "What is the camp bank account number for paying the deposit?",
+    "Do you store the card number after a payment?",
+    "Is a CVV needed when paying online?",
+    "How do I find the transit number for an e-transfer to the camp",
+    "What is the bank account number for the $1,250 deposit due in 2027?",
+  ]) {
+    const scan = scanForSensitiveContent(text);
+    assert.equal(scan.sensitive, false, text);
+    assert.deepEqual(scan.policyTopics, ["payment"], text);
+  }
+});
+
+test("banking details stay tier 1 when stated or given with a number", () => {
+  for (const text of [
+    "Is my CVV 123 needed for the deposit?",
+    "Can you use account number 1234567 for the refund?",
+    "What is the transit number? Mine is 00123, institution 004.",
+    "Here's the card number and CVV for the deposit.",
+    "My bank account number is on the attached form.",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).kinds.includes("payment"), text);
+  }
+  // A topic-label subject isn't a statement; a stated subject is.
+  assert.equal(scanEmail({ subject: "Card number question", body: "Do you keep it on file?" }).sensitive, false);
+  assert.ok(scanEmail({ subject: "My card number for the balance", body: "Thanks!" }).sensitive);
+});
+
 test("isPersonal ignores capitalised words that are not names", () => {
   assert.equal(isPersonal("How is medication handled? Is Camp nut-free? What is the Nurse schedule?"), false);
   assert.equal(isPersonal("Sam has a cold."), true);
