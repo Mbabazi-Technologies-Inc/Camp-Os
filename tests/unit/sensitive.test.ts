@@ -316,4 +316,6 @@ test("container volumes aren't doses without medical context", () => {
   assert.equal(scanForSensitiveContent("Is 100 ml sunscreen enough for a week?").sensitive, false);
   assert.ok(scanForSensitiveContent("Please give 5 ml of the cough syrup at bedtime.").sensitive);
   assert.ok(scanForSensitiveContent("10ml of amoxicillin twice a day, can the nurse do that?").sensitive);
+  assert.ok(scanForSensitiveContent("My son needs 5ml amoxicillin at bedtime. Should he bring a water bottle?").sensitive);
+  assert.ok(scanForSensitiveContent("Please pack a 500ml water bottle. He also takes 5ml amoxicillin.").sensitive);
 });

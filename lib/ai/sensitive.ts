@@ -315,20 +315,23 @@ const CODE_LABEL_BEFORE =
 const DOSAGE_PATTERN =
   /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half)\s?(mg|mcg|µg|units?|iu|puffs?|tablets?|pills?|capsules?)\b/i;
 /**
- * A volume ("5 ml", "10cc") counts as a dose unless the email is plainly about
- * a container or toiletry (a 500ml water bottle, 100 ml sunscreen) and has no
- * medical context. Unknown cases stay tier 1, since drug names can't be listed.
+ * A volume ("5 ml", "10cc") counts as a dose unless that volume itself names a
+ * container or toiletry ("500ml water bottle", "100 ml sunscreen"), and the
+ * email has no medical context. The container word must follow the volume, so
+ * an unrelated "water bottle" elsewhere can't exempt "5ml amoxicillin".
+ * Unknown cases stay tier 1, since drug names can't be listed.
  */
-const VOLUME_PATTERN = /\b\d+(\.\d+)?\s?(ml|cc)\b/i;
+const VOLUME_PATTERN = /\b\d+(\.\d+)?\s?(ml|cc)\b/gi;
 const DOSE_CONTEXT = /\b(dose|doses|dosage|syrup|liquid medicine|teaspoons?|tsp|twice a day|once a day|daily|every \d+ hours)\b/i;
-const CONTAINER_CONTEXT =
-  /\b(bottles?|water|drinks?|sunscreen|sunblock|shampoo|conditioner|soap|lotion|bug spray|insect repellent|toiletr(y|ies)|containers?|thermos|flask|cup|jug)\b/i;
+const CONTAINER_AFTER_VOLUME =
+  /^\s*(\w+\s+){0,2}(bottles?|water|drinks?|sunscreen|sunblock|shampoo|conditioner|soap|lotion|bug spray|insect repellent|toiletr(y|ies)|containers?|thermos|flask|cup|jug)\b/i;
 
 function containsDose(text: string): boolean {
   if (DOSAGE_PATTERN.test(text)) return true;
-  if (!VOLUME_PATTERN.test(text)) return false;
-  const medical = DOSE_CONTEXT.test(text) || MEDICAL_PATTERNS.some((re) => re.test(text));
-  return medical || !CONTAINER_CONTEXT.test(text);
+  const volumes = [...text.matchAll(VOLUME_PATTERN)];
+  if (volumes.length === 0) return false;
+  if (DOSE_CONTEXT.test(text) || MEDICAL_PATTERNS.some((re) => re.test(text))) return true;
+  return volumes.some((m) => !CONTAINER_AFTER_VOLUME.test(text.slice((m.index ?? 0) + m[0].length)));
 }
 
 const TOPIC_WORDS =
