@@ -4,6 +4,7 @@
 
 import type { EmailCategory, EmailUrgency } from "@/lib/supabase/database.types";
 import type { EmailAnalysis, KnowledgeSnippet } from "./email";
+import { isPortalTopic, portalSentence } from "@/lib/registration-portal";
 
 const CATEGORY_HINTS: { category: EmailCategory; words: string[] }[] = [
   { category: "pickup", words: ["pickup", "pick up", "pick-up", "drop off", "dropoff", "collect", "early"] },
@@ -93,6 +94,7 @@ export function analyzeOffline(input: {
   subject?: string | null;
   knowledgeBase: KnowledgeSnippet[];
   instructions?: string;
+  registrationPortalUrl?: string | null;
 }): EmailAnalysis {
   const text = `${input.subject ?? ""} ${input.originalEmail}`;
   const category = categorize(text);
@@ -110,6 +112,10 @@ export function analyzeOffline(input: {
     paragraphs.push(
       "I want to make sure I give you the right details rather than guess, so let me confirm the specifics and come back to you shortly."
     );
+  }
+
+  if (input.registrationPortalUrl && (category === "billing" || isPortalTopic(text))) {
+    paragraphs.push(portalSentence(input.registrationPortalUrl));
   }
 
   if (input.instructions) {
