@@ -246,7 +246,15 @@ function containsCardNumber(text: string): boolean {
 
 /** Words that mark a sentence as asking something rather than telling something. */
 const QUESTION_SIGNALS =
-  /\b(questions?|whether|wondering|curious|inquir\w*|enquir\w*|(like|want|wanted|need|needed)\s+to\s+(know|ask|find out|check|confirm|understand)|policy|policies)\b/i;
+  /\b(questions?|whether|wondering|curious|inquir\w*|enquir\w*|(like|want|wanted|need|needed)\s+to\s+(know|ask|find out|check|confirm|understand))\b/i;
+/**
+ * "Policy" alone doesn't make a clause a question ("The camper has asthma and
+ * the medication policy allows inhalers." is a disclosure). It counts only
+ * inside a request for the policy: "please send / tell me / share your
+ * medication policy", "what's your policy", or "your policy on/for/about X".
+ */
+const POLICY_REQUEST =
+  /\b((send|share|explain|tell|forward|email|give|clarify|confirm|outline|describe|check)\s+((me|us)\s+)?((about|on)\s+)?(your|the|camp'?s)\s+([\w-]+\s+){0,2}polic(y|ies)|what('s|\s+is|\s+are)\s+(your|the|camp'?s)\s+([\w-]+\s+){0,2}polic(y|ies)|(your|camp'?s)\s+([\w-]+\s+){0,2}polic(y|ies)\s+(on|for|about|regarding|around|towards?))\b/i;
 const INTERROGATIVE_START =
   /^\W*(hi|hello|hey|dear|thanks|also|and|but|so|just|or)?[\s,]*((regarding|about|concerning|re|on)\s+[^,?]{1,40},\s*)?(how|what|when|where|why|who|which|whom|whose|do|does|did|is|are|was|were|can|could|will|would|should|shall|may|might|if|any|has|have)\b/i;
 
@@ -269,6 +277,7 @@ const WH_QUESTION_START =
 function isQuestionLike(clause: string, sentenceAsks: boolean): boolean {
   return (
     QUESTION_SIGNALS.test(clause) ||
+    POLICY_REQUEST.test(clause) ||
     WH_QUESTION_START.test(clause) ||
     (sentenceAsks && INTERROGATIVE_START.test(clause))
   );
@@ -313,7 +322,17 @@ const CODE_LABEL_BEFORE =
 
 /** A dose ("10mg", "2 puffs") is always someone's own medical detail. */
 const DOSAGE_PATTERN =
-  /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half)\s?(mg|mcg|µg|units?|iu|puffs?|tablets?|pills?|capsules?)\b/i;
+  /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half)\s?(mg|mcg|µg|units?|iu|puffs?|pills?|capsules?)\b/i;
+/**
+ * "Tablet" is also a device ("Can my child bring one tablet to camp?"). A
+ * tablet count is a dose unless the email is plainly about devices and has no
+ * medical or dose context. "Two tablets of Advil" and "takes one tablet" stay
+ * doses; unknown cases stay tier 1.
+ */
+const TABLET_COUNT = /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half|a)\s?tablets?\b/i;
+const TABLET_AS_DOSE = /\b(tak(e|es|ing|en)|took|give|gives|given|giving|swallow\w*)\s+(\w+\s+){0,2}tablets?\b|\btablets?\s+(of|at|twice|once|every|with|before|after|each)\b/i;
+const DEVICE_CONTEXT =
+  /\b(ipads?|kindles?|e-?readers?|devices?|electronics?|screens?|phones?|smart ?phones?|laptops?|chargers?|games?|gaming|wi-?fi|movies?|apps?|screen time|tech|bring|bringing|pack|packing|charg\w*|play\w*|watch\w*|read\w*)\b/i;
 /**
  * A volume ("5 ml", "10cc") counts as a dose unless that volume itself names a
  * container or toiletry ("500ml water bottle", "100 ml sunscreen"), and the
@@ -328,6 +347,10 @@ const CONTAINER_AFTER_VOLUME =
 
 function containsDose(text: string): boolean {
   if (DOSAGE_PATTERN.test(text)) return true;
+  if (TABLET_COUNT.test(text)) {
+    const medical = DOSE_CONTEXT.test(text) || MEDICAL_PATTERNS.some((re) => re.test(text));
+    if (medical || TABLET_AS_DOSE.test(text) || !DEVICE_CONTEXT.test(text)) return true;
+  }
   const volumes = [...text.matchAll(VOLUME_PATTERN)];
   if (volumes.length === 0) return false;
   if (DOSE_CONTEXT.test(text) || MEDICAL_PATTERNS.some((re) => re.test(text))) return true;

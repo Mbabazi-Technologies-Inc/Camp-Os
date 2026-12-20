@@ -319,3 +319,36 @@ test("container volumes aren't doses without medical context", () => {
   assert.ok(scanForSensitiveContent("My son needs 5ml amoxicillin at bedtime. Should he bring a water bottle?").sensitive);
   assert.ok(scanForSensitiveContent("Please pack a 500ml water bottle. He also takes 5ml amoxicillin.").sensitive);
 });
+
+test("the word 'policy' alone doesn't make a disclosure a question", () => {
+  // Codex review on b2fc3bf: no question at all, so the health detail stays private.
+  assert.ok(scanForSensitiveContent("The camper has asthma and the medication policy allows inhalers.").sensitive);
+  assert.ok(scanForSensitiveContent("Emma is diabetic, as per your policy.").sensitive);
+  // Real requests for a policy still get a normal draft.
+  for (const text of [
+    "What is your medication policy?",
+    "Please send me your medication policy for inhalers.",
+    "Could you share the camp's allergy policy?",
+    "I'd like to know your policy on EpiPens.",
+  ]) {
+    const scan = scanForSensitiveContent(text);
+    assert.equal(scan.sensitive, false, text);
+    assert.deepEqual(scan.policyTopics, ["medical"], text);
+  }
+});
+
+test("a tablet the camper brings is a device, a tablet they take is a dose", () => {
+  // Codex review on b2fc3bf: an electronics question, no medical context.
+  assert.equal(scanForSensitiveContent("Can my child bring one tablet to camp?").sensitive, false);
+  assert.equal(scanForSensitiveContent("Can my child bring a tablet for the bus ride?").sensitive, false);
+  assert.equal(scanForSensitiveContent("Is one tablet per cabin allowed for movies?").sensitive, false);
+  for (const text of [
+    "She takes two tablets of Advil at night.",
+    "He needs one tablet with breakfast.",
+    "Can she bring two tablets for her headaches?",
+    "Can he bring one tablet of Tylenol?",
+    "Please give him half a tablet at bedtime.",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).sensitive, text);
+  }
+});
