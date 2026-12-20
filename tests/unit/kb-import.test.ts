@@ -378,3 +378,10 @@ test("verification-page detection stays fast on hostile markup (Codex, PR #22)",
   isVerificationPage(hostile);
   assert.ok(performance.now() - started < 500, "took too long");
 });
+
+test("verification-title check stays fast on repeated unclosed <title (Codex, PR #22)", () => {
+  const hostile = "<title".repeat(200_000);
+  const started = performance.now();
+  assert.equal(isVerificationPage(hostile), false);
+  assert.ok(performance.now() - started < 500, "took too long");
+});

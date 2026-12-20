@@ -575,7 +575,14 @@ const VERIFICATION_PHRASES =
  * also offers the paste box.)
  */
 export function isVerificationPage(html: string): boolean {
-  const title = html.match(/<title[^>]*>([\s\S]{0,300}?)<\/title>/i)?.[1] ?? "";
+  // indexOf rather than a regex, so repeated unclosed "<title" fragments
+  // can't make this scan quadratic. The title is read from the first 20 KB.
+  const top = html.slice(0, 20_000);
+  const folded = top.replace(/[A-Z]+/g, (m) => m.toLowerCase());
+  const open = folded.indexOf("<title");
+  const gt = open < 0 ? -1 : folded.indexOf(">", open);
+  const close = gt < 0 ? -1 : folded.indexOf("</title", gt);
+  const title = close < 0 ? "" : top.slice(gt + 1, Math.min(close, gt + 301));
   if (VERIFICATION_PHRASES.test(title)) return true;
   if (!VERIFICATION_PHRASES.test(html.slice(0, 20_000))) return false;
   // A phrase in the body only counts on a near-empty page, so a real FAQ
