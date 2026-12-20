@@ -161,6 +161,9 @@ test("banking details stay tier 1 when stated or given with a number", () => {
     "Can you charge the card on file with security code 2027?",
     "The CVV is 1999.",
     "My debit card PIN is 8426.",
+    "Can you refund to bank account number 12 34 56 78?",
+    "Can you charge the card on file with CVV 1 2 3?",
+    "Is transit number 0-0-1-2-3 right for the refund?",
     "Pin: 4402, please use it for the deposit.",
   ]) {
     assert.ok(scanForSensitiveContent(text).kinds.includes("payment"), text);

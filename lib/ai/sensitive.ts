@@ -319,7 +319,18 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
  * "What's the transit number? Mine is 00123." stay tier 1. Dollar amounts and
  * years ("$250", "2027") don't count. Any other number errs on the safe side.
  */
+/**
+ * Digits written in short groups right after a banking label ("account number
+ * 12 34 56 78", "CVV 1 2 3", "transit 0-0-1-2-3") are one supplied value.
+ */
+const LABEL_THEN_DIGIT_GROUPS =
+  /\b(cvv2?|cvc|security code|code|pin|account|acct|transit|institution|routing|iban|card|number|no\.?|#)\s*(number|no\.?|#)?\s*(is|=|:|-)?\s*((?:\d[\s.\-]*){3,})/gi;
+
 function bankingNumberSupplied(text: string): boolean {
+  for (const match of text.matchAll(LABEL_THEN_DIGIT_GROUPS)) {
+    // Any 3+ digits right after a label, even year-shaped ones, are the value.
+    if (match[4].replace(/\D/g, "").length >= 3) return true;
+  }
   for (const match of text.matchAll(/(?<![$\d,.])\d{3,}(?![\d.,]*\s*\$)/g)) {
     const run = match[0];
     if (!/^(19|20)\d{2}$/.test(run)) return true;
