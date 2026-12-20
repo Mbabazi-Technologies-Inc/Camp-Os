@@ -36,11 +36,47 @@ export function ImportForm({ exampleUrl }: { exampleUrl: string }) {
               every entry before anything is saved.
             </p>
           </div>
-          {previewState.error ? <p className="text-sm text-danger">{previewState.error}</p> : null}
+          {previewState.error && !previewState.blocked ? (
+            <p className="text-sm text-danger">{previewState.error}</p>
+          ) : null}
           <SubmitButton pendingText="Reading the page..." className="w-full sm:w-auto">
             Find questions
           </SubmitButton>
         </form>
+      </Card>
+
+      <Card>
+        {/* Keyed so a blocked page opens this box with the message. */}
+        <details key={`paste-${previewState.at ?? 0}`} open={previewState.blocked || undefined}>
+          <summary className="cursor-pointer text-sm font-medium text-foreground">
+            Or paste your FAQ text
+          </summary>
+          <form action={preview} className="mt-3 space-y-3">
+            <input type="hidden" name="mode" value="paste" />
+            {previewState.blocked && previewState.error ? (
+              <p className="text-sm text-danger" role="alert">
+                {previewState.error}
+              </p>
+            ) : null}
+            <div>
+              <Label htmlFor="text">FAQ text</Label>
+              <Textarea
+                id="text"
+                name="text"
+                rows={8}
+                defaultValue={previewState.pastedText ?? ""}
+                placeholder={"What time is drop-off?\nDrop-off is between 2 and 4 pm on Sunday.\n\nWhat should my camper pack?\nSee our packing list..."}
+              />
+              <p className="mt-1.5 text-sm text-muted">
+                Open your FAQ page in your browser, select the questions and answers, copy and paste them
+                here. Works for answers spread over several pages too: paste them one after another.
+              </p>
+            </div>
+            <SubmitButton pendingText="Reading the text..." className="w-full sm:w-auto">
+              Find questions in text
+            </SubmitButton>
+          </form>
+        </details>
       </Card>
 
       {entries.length > 0 ? (

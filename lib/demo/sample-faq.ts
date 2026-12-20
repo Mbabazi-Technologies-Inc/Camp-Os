@@ -68,3 +68,16 @@ export const DEMO_FAQ_HTML = `<!doctype html>
   <footer><p>Mill Stream Bible Camp. Questions? Call the office.</p></footer>
 </body>
 </html>`;
+
+// What a camp website's bot protection shows a server instead of the page
+// (as Research found on 4 of 18 lead sites, December 2026). Demo mode serves
+// it for any address with "blocked" in it, so the paste fallback can be tried.
+export const DEMO_VERIFICATION_HTML = `<!doctype html>
+<html lang="en">
+<head><title>One moment, please...</title></head>
+<body>
+  <h1>One moment, please...</h1>
+  <p>Please wait while your request is being verified...</p>
+  <script src="/.well-known/sgcaptcha/challenge.js"></script>
+</body>
+</html>`;

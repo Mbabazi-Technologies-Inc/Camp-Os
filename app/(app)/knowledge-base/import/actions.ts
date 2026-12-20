@@ -6,13 +6,17 @@ import { requireWritableCamp } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/env";
 import { field } from "@/lib/form";
 import { withSaved } from "@/lib/saved";
-import { DEMO_FAQ_HTML } from "@/lib/demo/sample-faq";
+import { DEMO_FAQ_HTML, DEMO_VERIFICATION_HTML } from "@/lib/demo/sample-faq";
 import {
   IMPORT_LIMITS,
+  ImportBlockedError,
   ImportError,
+  MAX_PASTED_CHARS,
   checkImportUrl,
   extractFaqEntries,
+  extractFaqEntriesFromText,
   fetchFaqPage,
+  isVerificationPage,
   type ImportedEntry,
 } from "@/lib/kb-import";
 import { KNOWLEDGE_CATEGORY_LABELS } from "@/lib/labels";
@@ -29,6 +33,10 @@ export interface ImportPreviewState {
   /** How long finding the entries took, for the setup-time measure. */
   elapsedMs?: number;
   error?: string;
+  /** The website showed a security check, so the paste box is opened. */
+  blocked?: boolean;
+  /** Text the director pasted, kept so a failed attempt can be edited. */
+  pastedText?: string;
   /** When this state was made, so the form shows the newest of preview/save. */
   at?: number;
 }
@@ -50,6 +58,36 @@ export async function previewFaqImport(
 ): Promise<ImportPreviewState> {
   await requireDirector();
   const started = Date.now();
+
+  // "Paste your FAQ text": for sites whose security check blocks a server
+  // visit, or camps whose answers aren't on one page. Never logged.
+  if (field(formData, "mode") === "paste") {
+    const text = field(formData, "text");
+    if (!text.trim()) {
+      return { error: "Paste the FAQ text from your website first.", blocked: true, at: Date.now() };
+    }
+    if (text.length > MAX_PASTED_CHARS) {
+      return {
+        error: "That's more text than we can read at once. Paste one page at a time.",
+        blocked: true,
+        pastedText: text.slice(0, MAX_PASTED_CHARS),
+        at: Date.now(),
+      };
+    }
+    const entries = extractFaqEntriesFromText(text);
+    if (entries.length === 0) {
+      return {
+        error:
+          "We couldn't find questions and answers in that text. Make sure each question is on its own line, followed by its answer.",
+        blocked: true,
+        pastedText: text,
+        at: Date.now(),
+      };
+    }
+    const at = Date.now();
+    return { sourceUrl: "", entries, elapsedMs: at - started, pastedText: text, at };
+  }
+
   const raw = field(formData, "url");
   const check = checkImportUrl(raw);
   if (!check.ok) return { error: check.error, sourceUrl: raw, at: Date.now() };
@@ -62,12 +100,16 @@ export async function previewFaqImport(
       html = page.html;
       sourceUrl = page.finalUrl;
     } else {
-      html = DEMO_FAQ_HTML;
+      // Demo mode: a sample page stands in for the internet. An address with
+      // "blocked" in it shows what a site's security check looks like.
+      html = /blocked/i.test(check.url.pathname + check.url.hostname) ? DEMO_VERIFICATION_HTML : DEMO_FAQ_HTML;
+      if (isVerificationPage(html)) throw new ImportBlockedError();
     }
   } catch (error) {
     return {
       sourceUrl: raw,
       error: error instanceof ImportError ? error.message : "We couldn't load that page. Try again.",
+      blocked: error instanceof ImportBlockedError,
       at: Date.now(),
     };
   }
@@ -77,7 +119,8 @@ export async function previewFaqImport(
     return {
       sourceUrl,
       error:
-        "We couldn't find questions and answers on that page. Try the page that lists your FAQ, or add entries by hand.",
+        "We couldn't find questions and answers on that page. Try the page that lists your FAQ, paste the text instead, or add entries by hand.",
+      blocked: true,
       at: Date.now(),
     };
   }

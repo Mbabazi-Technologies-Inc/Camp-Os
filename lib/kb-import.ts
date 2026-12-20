@@ -147,6 +147,20 @@ const defaultLookup: LookupFn = async (host) =>
 
 export class ImportError extends Error {}
 
+/**
+ * The website answered with a security check ("One moment, please...",
+ * "Checking your browser") instead of the page, or refused a server visit.
+ * That's the camp's own security setting: we don't try to get past it, we
+ * offer "paste your FAQ text" instead.
+ */
+export class ImportBlockedError extends ImportError {
+  constructor() {
+    super(
+      "Your website's security check stopped us from reading this page. Copy the FAQ text from your browser and paste it below instead."
+    );
+  }
+}
+
 const PRIVATE_HOST_MESSAGE = "Only public web pages can be imported.";
 
 type LookupCallback = (
@@ -285,6 +299,11 @@ export async function fetchFaqPage(
       current = new URL(location, check.url).toString();
       continue;
     }
+    if ([401, 403, 429, 503].includes(response.status)) {
+      // Bot protection usually answers servers with one of these.
+      await response.body?.cancel().catch(() => {});
+      throw new ImportBlockedError();
+    }
     if (!response.ok) {
       throw new ImportError(`That page didn't load (the website answered ${response.status}).`);
     }
@@ -295,6 +314,7 @@ export async function fetchFaqPage(
     const declared = Number(response.headers.get("content-length") ?? "0");
     if (declared > IMPORT_LIMITS.maxBytes) throw new ImportError("That page is too large to import.");
     const html = await readLimited(response, IMPORT_LIMITS.maxBytes);
+    if (isVerificationPage(html)) throw new ImportBlockedError();
     return { html, finalUrl: check.url.toString() };
   }
   throw new ImportError("That page redirects too many times.");
@@ -544,6 +564,88 @@ function pageLines(marked: string): string[] {
     .filter((line) => line.replace(/^\u0001[HQ]\d?\s*/, "").length > 0);
 }
 
+const VERIFICATION_PHRASES =
+  /one moment,? please|please wait while your request is being verified|checking (if the site connection is secure|your browser)|just a moment\.\.\.|verify(ing)? you are (a )?human|are you a robot|attention required|enable javascript and cookies to continue|ddos protection by|sgcaptcha|cf-chl-|captcha-delivery/i;
+
+/**
+ * True when a fetched page is a bot-check or "please wait" page rather than
+ * the camp's content: a verification phrase in the title, or on a page with
+ * almost no other text.
+ * (A page with no FAQ at all is handled by the "nothing found" message, which
+ * also offers the paste box.)
+ */
+export function isVerificationPage(html: string): boolean {
+  const title = html.match(/<title[^>]*>([\s\S]{0,300}?)<\/title>/i)?.[1] ?? "";
+  if (VERIFICATION_PHRASES.test(title)) return true;
+  if (!VERIFICATION_PHRASES.test(html.slice(0, 20_000))) return false;
+  // A phrase in the body only counts on a near-empty page, so a real FAQ
+  // with a "Just a moment..." loading label isn't mistaken for a check.
+  const text = stripTags(html.replace(/<(script|style|noscript)\b[\s\S]*?<\/\1\s*>/gi, " "))
+    .replace(/\s+/g, " ")
+    .trim();
+  return text.length < 600;
+}
+
+/** Longest text a director can paste (about 50 pages of FAQ). */
+export const MAX_PASTED_CHARS = 200_000;
+
+/**
+ * Pulls question-and-answer pairs from FAQ text a director copied from their
+ * own website. A line ending in "?" starts a question; the lines after it are
+ * the answer. When fewer than three questions are found, short title-like
+ * lines ("Pickup times", "What to bring") start sections instead.
+ */
+export function extractFaqEntriesFromText(raw: string): ImportedEntry[] {
+  const lines = raw
+    .slice(0, MAX_PASTED_CHARS)
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => line.replace(/[ \t\u00a0]+/g, " ").replace(/^[\s\-\u2022*\u25b8\u25ba+]+/, "").trim())
+    .filter(Boolean);
+
+  const collect = (isTitle: (line: string, next?: string) => boolean) => {
+    const items: Array<{ title: string; content: string[] }> = [];
+    let open: { title: string; content: string[] } | null = null;
+    lines.forEach((line, i) => {
+      if (isTitle(line, lines[i + 1])) {
+        open = { title: line, content: [] };
+        items.push(open);
+      } else if (open) {
+        open.content.push(line);
+      }
+    });
+    return items.map((item) => ({ title: item.title, content: item.content.join("\n").trim() }));
+  };
+
+  const isQuestion = (line: string) => /\?["')\]]*$/.test(line) && line.length <= 200;
+  let pairs = collect(isQuestion).filter((p) => p.content.length > 0);
+  if (pairs.length < 3) {
+    // A heading: short, no closing punctuation, and followed by a longer line.
+    const isHeading = (line: string, next?: string) =>
+      isQuestion(line) ||
+      (line.length <= 60 && !/[.,;:!]$/.test(line) && line.split(" ").length <= 8 && (next?.length ?? 0) > line.length);
+    const sections = collect(isHeading).filter((p) => p.content.length >= 20);
+    if (sections.length > pairs.length) pairs = sections;
+  }
+  return finishEntries(pairs);
+}
+
+/** Cleans, clips, de-duplicates and categorises extracted pairs. */
+function finishEntries(pairs: Array<{ title: string; content: string }>): ImportedEntry[] {
+  const seen = new Set<string>();
+  const entries: ImportedEntry[] = [];
+  for (const pair of pairs) {
+    const title = clip(pair.title.replace(/^(q|question)\s*[:.)-]\s*/i, ""), IMPORT_LIMITS.maxTitleChars);
+    const content = clip(pair.content.replace(/^(a|answer)\s*[:.)-]\s*/i, ""), IMPORT_LIMITS.maxContentChars);
+    const key = title.toLowerCase();
+    if (!title || !content || seen.has(key)) continue;
+    seen.add(key);
+    entries.push({ title, content, category: guessCategory(title, content) });
+    if (entries.length >= IMPORT_LIMITS.maxEntries) break;
+  }
+  return entries;
+}
+
 /**
  * Pulls question-and-answer pairs from a FAQ page. Uses schema.org FAQPage
  * markup when present; otherwise questions are headings, <dt>/<summary>
@@ -593,16 +695,5 @@ export function extractFaqEntries(html: string): ImportedEntry[] {
         : [...fromQuestions, ...asPairs(sections.filter((s) => s.level >= 2 && s.level <= 4)).filter((p) => p.content.length >= 40)];
   }
 
-  const seen = new Set<string>();
-  const entries: ImportedEntry[] = [];
-  for (const pair of pairs) {
-    const title = clip(pair.title.replace(/^(q|question)\s*[:.)-]\s*/i, ""), IMPORT_LIMITS.maxTitleChars);
-    const content = clip(pair.content.replace(/^(a|answer)\s*[:.)-]\s*/i, ""), IMPORT_LIMITS.maxContentChars);
-    const key = title.toLowerCase();
-    if (!title || !content || seen.has(key)) continue;
-    seen.add(key);
-    entries.push({ title, content, category: guessCategory(title, content) });
-    if (entries.length >= IMPORT_LIMITS.maxEntries) break;
-  }
-  return entries;
+  return finishEntries(pairs);
 }

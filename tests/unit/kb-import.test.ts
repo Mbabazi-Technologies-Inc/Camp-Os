@@ -4,8 +4,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   IMPORT_LIMITS,
+  ImportBlockedError,
   ImportError,
   checkImportUrl,
+  extractFaqEntriesFromText,
+  isVerificationPage,
   decodeEntities,
   extractFaqEntries,
   fetchFaqPage,
@@ -14,7 +17,7 @@ import {
   createSafeLookup,
   type Transport,
 } from "../../lib/kb-import";
-import { DEMO_FAQ_HTML } from "../../lib/demo/sample-faq";
+import { DEMO_FAQ_HTML, DEMO_VERIFICATION_HTML } from "../../lib/demo/sample-faq";
 
 const fixture = (name: string) => readFileSync(join(__dirname, "fixtures", "kb", name), "utf8");
 
@@ -290,4 +293,81 @@ test("a transport that never answers ends at the import deadline", async () => {
     /took too long/
   );
   clearTimeout(keepAlive);
+});
+
+// Research, 19 Dec: 4 of 18 lead sites answer a server with a bot-check page.
+test("bot-check pages are recognised; real FAQ pages are not", () => {
+  assert.ok(isVerificationPage(DEMO_VERIFICATION_HTML));
+  assert.ok(isVerificationPage("<html><head><title>Just a moment...</title></head><body></body></html>"));
+  assert.ok(
+    isVerificationPage("<html><body><p>Checking your browser before accessing camp.example.</p></body></html>")
+  );
+  assert.equal(isVerificationPage(DEMO_FAQ_HTML), false);
+  // A loading label on a real, full page doesn't count.
+  const withLoader = DEMO_FAQ_HTML.replace("<main>", '<main><div class="loader">Just a moment...</div>');
+  assert.equal(isVerificationPage(withLoader), false);
+});
+
+test("fetchFaqPage reports a security check instead of proposing junk", async () => {
+  await assert.rejects(
+    fetchFaqPage("https://camp.example/faq", {
+      lookup: async () => ["93.184.216.34"],
+      transport: fakeFetch({ "https://camp.example/faq": () => html(DEMO_VERIFICATION_HTML) }),
+    }),
+    ImportBlockedError
+  );
+  for (const status of [403, 429, 503]) {
+    await assert.rejects(
+      fetchFaqPage("https://camp.example/faq", {
+        lookup: async () => ["93.184.216.34"],
+        transport: fakeFetch({
+          "https://camp.example/faq": () => new Response("blocked", { status, headers: { "content-type": "text/html" } }),
+        }),
+      }),
+      ImportBlockedError,
+      String(status)
+    );
+  }
+});
+
+test("pasted FAQ text: questions start entries, answers follow", () => {
+  const entries = extractFaqEntriesFromText(
+    [
+      "Frequently Asked Questions",
+      "What time is drop-off?",
+      "Drop-off is between 2 and 4 pm on Sunday at the main lodge.",
+      "",
+      "• Can my child bring a phone?",
+      "No. Campers leave phones at home.",
+      "Parents can call the office any time.",
+      "Do you offer financial assistance?",
+      "Yes. Apply through the registration form before 1 April.",
+      "What time is drop-off?",
+      "Duplicate questions are skipped.",
+    ].join("\r\n")
+  );
+  assert.deepEqual(
+    entries.map((e) => e.title),
+    ["What time is drop-off?", "Can my child bring a phone?", "Do you offer financial assistance?"]
+  );
+  assert.equal(entries[1].content, "No. Campers leave phones at home.\nParents can call the office any time.");
+});
+
+test("pasted text with headings but no questions uses the headings", () => {
+  const entries = extractFaqEntriesFromText(
+    [
+      "Camper Demographics",
+      "Campers are aged 7 to 16 and come from across Ontario and beyond.",
+      "Meals",
+      "Three meals and an evening snack are served in the dining hall every day.",
+      "Transportation",
+      "A bus leaves from Toronto on the first Sunday of each session.",
+    ].join("\n")
+  );
+  assert.deepEqual(entries.map((e) => e.title), ["Camper Demographics", "Meals", "Transportation"]);
+});
+
+test("pasted text with nothing FAQ-like yields no entries", () => {
+  assert.deepEqual(extractFaqEntriesFromText("Thanks for visiting our website."), []);
+  assert.deepEqual(extractFaqEntriesFromText(""), []);
 });

@@ -42,3 +42,28 @@ test("demo: a private address is refused before anything is fetched", async ({ p
   await page.getByRole("button", { name: "Find questions" }).click();
   await expect(page.getByText("Only public web pages can be imported.")).toBeVisible();
 });
+
+// Research, 19 Dec: some camp sites show servers a security check instead of
+// the page. The director is told why and can paste the FAQ text instead.
+test("demo: a security-check page opens the paste box, and pasted text imports", async ({ page }) => {
+  await startDemo(page);
+  await page.goto("/knowledge-base/import");
+  await page.locator("#url").fill("https://example.org/blocked-faq");
+  await page.getByRole("button", { name: "Find questions" }).click();
+  await expect(page.getByText(/security check stopped us from reading this page/)).toBeVisible();
+  await expect(page.locator("#text")).toBeVisible();
+
+  await page.locator("#text").fill(
+    [
+      "Is there a canteen at camp?",
+      "Yes. Campers can buy snacks at the tuck shop after lunch.",
+      "Can parents visit mid-week?",
+      "Visits are on the middle Wednesday from 3 to 5 pm.",
+    ].join("\n")
+  );
+  await page.getByRole("button", { name: "Find questions in text" }).click();
+  await expect(page.getByRole("heading", { name: "Found 2 entries" })).toBeVisible();
+  await page.getByRole("button", { name: "Save to knowledge base" }).click();
+  await expect(page).toHaveURL(/\/knowledge-base(\?.*)?$/);
+  await expect(page.getByText("Is there a canteen at camp?")).toBeVisible();
+});
