@@ -17,6 +17,7 @@ import {
   extractFaqEntriesFromText,
   fetchFaqPage,
   importFromUrls,
+  reviewedCount,
   isVerificationPage,
   splitUrls,
   type ImportedEntry,
@@ -97,7 +98,9 @@ export async function previewFaqImport(
   const urls = splitUrls(raw);
   if (urls.length > 1) return previewSeveral(raw, urls, started);
 
-  const check = checkImportUrl(raw);
+  // One address (possibly pasted twice): check the split address, not the
+  // raw box, so a repeated line can't be glued into one URL.
+  const check = checkImportUrl(urls[0] ?? raw);
   if (!check.ok) return { error: check.error, sourceUrl: raw, at: Date.now() };
 
   let html: string;
@@ -155,7 +158,9 @@ async function previewSeveral(raw: string, urls: string[], started: number): Pro
   for (const url of urls) {
     const check = checkImportUrl(url);
     if (!check.ok) return { error: `${url}: ${check.error}`, sourceUrl: raw, at: Date.now() };
-    checked.push(check.url.toString());
+    // Normalised (scheme and host lower-cased); path and query keep their case.
+    const normalised = check.url.toString();
+    if (!checked.includes(normalised)) checked.push(normalised);
   }
 
   const readPage = async (url: string, timeoutMs: number) => {
@@ -196,7 +201,7 @@ export async function saveImportedEntries(
 ): Promise<ImportPreviewState> {
   const { supabase, campId } = await requireDirector();
 
-  const count = Math.min(Number(field(formData, "count")) || 0, IMPORT_LIMITS.maxEntries);
+  const count = reviewedCount(field(formData, "count"));
   const reviewed: ReviewEntry[] = [];
   for (let i = 0; i < count; i++) {
     const rawCategory = field(formData, `category-${i}`);

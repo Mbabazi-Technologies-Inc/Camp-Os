@@ -723,17 +723,13 @@ export function extractFaqEntries(html: string): ImportedEntry[] {
 // Several addresses (issue #36)
 // ---------------------------------------------------------------------------
 
-/** Splits the address box into addresses: one per line (commas and spaces work too). */
+/**
+ * Splits the address box into addresses: one per line (commas and spaces work
+ * too). Exact repeats are dropped; case is kept, because paths and queries can
+ * be case-sensitive ("/FAQ" and "/faq" may be different pages).
+ */
 export function splitUrls(raw: string): string[] {
-  const seen = new Set<string>();
-  const urls: string[] = [];
-  for (const part of raw.split(/[\s,]+/)) {
-    const url = part.trim();
-    if (!url || seen.has(url.toLowerCase())) continue;
-    seen.add(url.toLowerCase());
-    urls.push(url);
-  }
-  return urls;
+  return [...new Set(raw.split(/[\s,]+/).map((part) => part.trim()).filter(Boolean))];
 }
 
 /**
@@ -810,4 +806,13 @@ export async function importFromUrls(
   const failures = results.filter((r): r is PageFailure => !Array.isArray(r));
   const entries = mergeEntries(results.filter((r): r is ImportedEntry[] => Array.isArray(r)));
   return { entries, failures };
+}
+
+/**
+ * How many reviewed entries the save step reads back from the form. It must
+ * allow everything a multi-page preview can show (Codex review on #38).
+ */
+export function reviewedCount(raw: string): number {
+  const n = Math.floor(Number(raw));
+  return Number.isFinite(n) && n > 0 ? Math.min(n, IMPORT_LIMITS.maxTotalEntries) : 0;
 }

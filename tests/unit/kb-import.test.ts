@@ -16,6 +16,7 @@ import {
   isPrivateAddress,
   createSafeLookup,
   importFromUrls,
+  reviewedCount,
   mergeEntries,
   splitUrls,
   type Transport,
@@ -392,10 +393,17 @@ test("verification-title check stays fast on repeated unclosed <title (Codex, PR
 // --- Issue #36: several addresses -----------------------------------------
 
 test("several addresses: split and de-duplicated", () => {
-  assert.deepEqual(splitUrls(" camp.example/faq\ncamp.example/health, camp.example/FAQ \n\n"), [
+  assert.deepEqual(splitUrls(" camp.example/faq\ncamp.example/health, camp.example/faq \n\n"), [
     "camp.example/faq",
     "camp.example/health",
   ]);
+  // Paths can be case-sensitive, so /FAQ and /faq are both kept (Codex, #38).
+  assert.deepEqual(splitUrls("https://camp.example/FAQ\nhttps://camp.example/faq?Session=A"), [
+    "https://camp.example/FAQ",
+    "https://camp.example/faq?Session=A",
+  ]);
+  // The same address on two lines is one address, not two glued together.
+  assert.deepEqual(splitUrls("https://camp.example/faq\nhttps://camp.example/faq"), ["https://camp.example/faq"]);
   assert.deepEqual(splitUrls("camp.example/faq"), ["camp.example/faq"]);
 });
 
@@ -472,4 +480,13 @@ test("importFromUrls: pages not started before the deadline are reported, not fe
   assert.deepEqual(fetched, ["https://camp.example/1"]);
   assert.equal(failures.length, 1);
   assert.match(failures[0].error, /ran out of time/);
+});
+
+test("the save step accepts every entry a multi-page preview can show (Codex, #38)", () => {
+  assert.equal(reviewedCount("150"), IMPORT_LIMITS.maxTotalEntries);
+  assert.equal(reviewedCount("90"), 90);
+  assert.equal(reviewedCount("9999"), IMPORT_LIMITS.maxTotalEntries);
+  assert.equal(reviewedCount("abc"), 0);
+  assert.equal(reviewedCount("-3"), 0);
+  assert.ok(IMPORT_LIMITS.maxTotalEntries > IMPORT_LIMITS.maxEntries);
 });

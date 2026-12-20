@@ -78,3 +78,13 @@ test("demo: several addresses import together; a blocked page is listed", async 
   await expect(page.getByText("From https://millstream.camp/faq").first()).toBeVisible();
   await expect(page.getByRole("list", { name: "Pages we couldn't read" })).toContainText("example.org/blocked-fees");
 });
+
+test("demo: the same address on two lines is read once", async ({ page }) => {
+  // Codex review on #38.
+  await startDemo(page);
+  await page.goto("/knowledge-base/import");
+  await page.locator("#url").fill("millstream.camp/faq\nmillstream.camp/faq");
+  await page.getByRole("button", { name: "Find questions", exact: true }).click();
+  // The same address twice is read once, as a single page.
+  await expect(page.getByRole("heading", { name: "Found 14 entries" })).toBeVisible();
+});
