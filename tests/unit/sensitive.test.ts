@@ -161,6 +161,8 @@ test("banking details stay tier 1 when stated or given with a number", () => {
     "Can you charge the card on file with security code 2027?",
     "The CVV is 1999.",
     "My debit card PIN is 8426.",
+    "My account number is 1234567.",
+    "Our account no. is 00412 77.",
     "Can you refund to bank account number 12 34 56 78?",
     "Can you charge the card on file with CVV 1 2 3?",
     "Is transit number 0-0-1-2-3 right for the refund?",
@@ -384,4 +386,10 @@ test("hyphenated and spelled-out doses are tier 1", () => {
     assert.ok(scanForSensitiveContent(text).sensitive, text);
   }
   assert.equal(scanForSensitiveContent("How are medication doses handled at camp?").sensitive, false);
+});
+
+test("unit counts are doses only with medical context", () => {
+  assert.equal(scanForSensitiveContent("Can we reserve two units for family camp?").sensitive, false);
+  assert.ok(scanForSensitiveContent("He takes 4 units of insulin before dinner.").sensitive);
+  assert.ok(scanForSensitiveContent("Give two units at breakfast, it's his dose.").sensitive);
 });

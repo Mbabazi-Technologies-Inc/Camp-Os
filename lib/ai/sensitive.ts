@@ -202,7 +202,10 @@ export function isPersonal(raw: string): boolean {
 
 const BANKING_PATTERNS: RegExp[] = [
   /\b(bank|chequing|checking|savings)\s+account\s+(number|no\.?|#)/i,
-  /\baccount\s+(number|no\.?|#)\s*[:\-]?\s*\d{5,}/i,
+  // "account number" on its own is a payment topic; whether a value was
+  // supplied ("My account number is 1234567.") is decided by the statement and
+  // supplied-number checks, like the other banking topics.
+  /\baccount\s+(number|no\.?|#)/i,
   /\b(transit|routing|institution)\s+(number|no\.?|#)/i,
   /\biban\b/i,
   /\bswift\s+code\b/i,
@@ -347,7 +350,7 @@ const CODE_LABEL_BEFORE =
 
 /** A dose ("10mg", "2 puffs") is always someone's own medical detail. */
 const DOSAGE_PATTERN =
-  /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half)(\s|-)?(mg|mcg|µg|milligrams?|micrograms?|units?|iu|puffs?|pills?|capsules?)\b/i;
+  /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half)(\s|-)?(mg|mcg|µg|milligrams?|micrograms?|iu|puffs?|pills?|capsules?)\b/i;
 /**
  * "Tablet" is also a device ("Can my child bring one tablet to camp?"). A
  * tablet count is a dose unless the email is plainly about devices and has no
@@ -371,8 +374,14 @@ const DOSE_CONTEXT = /\b(dose|doses|dosage|syrup|liquid medicine|teaspoons?|tsp|
 const CONTAINER_AFTER_VOLUME =
   /^\s*(\w+\s+){0,2}(bottles?|water|drinks?|sunscreen|sunblock|shampoo|conditioner|soap|lotion|bug spray|insect repellent|toiletr(y|ies)|containers?|thermos|flask|cup|jug)\b/i;
 
+/** "Two units" is a dose only next to medical context ("4 units of insulin"). */
+const UNIT_COUNT = /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half)(\s|-)?units?\b/i;
+
 function containsDose(text: string): boolean {
   if (DOSAGE_PATTERN.test(text)) return true;
+  if (UNIT_COUNT.test(text) && (DOSE_CONTEXT.test(text) || MEDICAL_PATTERNS.some((re) => re.test(text)))) {
+    return true;
+  }
   if (TABLET_COUNT.test(text)) {
     const medical = DOSE_CONTEXT.test(text) || MEDICAL_PATTERNS.some((re) => re.test(text));
     if (medical || TABLET_AS_DOSE.test(text)) return true;
