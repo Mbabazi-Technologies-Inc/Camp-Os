@@ -80,3 +80,17 @@ test("the AI prompt line carries the link only when it is set", async () => {
     if (saved !== undefined) process.env.OPENAI_API_KEY = saved;
   }
 });
+
+test("portal link: the stored (normalised) form must fit the 500-character limit", () => {
+  // 100 "é" become 600 characters once percent-encoded.
+  const accented = `https://camp.example.com/${"é".repeat(100)}`;
+  assert.ok(accented.length <= 500);
+  assert.deepEqual(parsePortalUrl(accented), { ok: false, error: "That link is too long." });
+  // A bare host right at the limit grows past it when "https://" is added.
+  const bare = `camp.example.com/${"a".repeat(500 - "camp.example.com/".length)}`;
+  assert.equal(bare.length, 500);
+  assert.deepEqual(parsePortalUrl(bare), { ok: false, error: "That link is too long." });
+  // Still accepted when the normalised link fits.
+  const fits = `https://camp.example.com/${"a".repeat(400)}`;
+  assert.deepEqual(parsePortalUrl(fits), { ok: true, url: fits });
+});

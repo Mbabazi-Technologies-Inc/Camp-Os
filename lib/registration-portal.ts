@@ -30,7 +30,14 @@ export function parsePortalUrl(raw: string): PortalUrlResult {
   if (!parsed.hostname || !parsed.hostname.includes(".") || parsed.username || parsed.password) {
     return { ok: false, error: "Enter a web address, like https://yourcamp.campbrainregistration.com." };
   }
-  return { ok: true, url: parsed.toString() };
+  const url = parsed.toString();
+  // Normalising can lengthen the input (percent-encoded non-ASCII, an added
+  // "https://" or trailing "/"), so check the stored form against the limit
+  // the database enforces too.
+  if (url.length > MAX_PORTAL_URL_LENGTH) {
+    return { ok: false, error: "That link is too long." };
+  }
+  return { ok: true, url };
 }
 
 /** Words that mark a question as being about forms, payments or accounts. */
