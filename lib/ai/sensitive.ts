@@ -166,7 +166,15 @@ function mentionsFirstName(text: string): boolean {
 
 /** Curly quotes become straight ones so "Ava’s" reads the same as "Ava's". */
 export function normalizeQuotes(text: string): string {
-  return text.replace(/[\u2018\u2019\u201B\u2032\u02BC]/g, "'").replace(/[\u201C\u201D\u201F\u2033]/g, '"');
+  return (
+    text
+      .replace(/[\u2018\u2019\u201B\u2032\u02BC]/g, "'")
+      .replace(/[\u201C\u201D\u201F\u2033]/g, '"')
+      // Runs of spaces, tabs and non-breaking or thin spaces become one space,
+      // so "5  mg" or a pasted "5\u00A0mg" reads like "5 mg" to every pattern.
+      // Newlines are kept: they separate sentences.
+      .replace(/[ \t\u00A0\u2007\u2009\u202F]+/g, " ")
+  );
 }
 
 /**

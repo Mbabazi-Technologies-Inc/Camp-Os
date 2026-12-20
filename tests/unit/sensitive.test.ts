@@ -372,6 +372,9 @@ test("hyphenated and spelled-out doses are tier 1", () => {
     "Give 10-ml of the syrup at night.",
     "She takes 250 micrograms in the morning.",
     "The dose is half a capsule at lunch.",
+    "My son takes 5  mg amoxicillin each evening.",
+    "My son takes 5\u00A0mg amoxicillin each evening.",
+    "Give 10\u2009ml of the syrup at night.",
   ]) {
     assert.ok(scanForSensitiveContent(text).sensitive, text);
   }
