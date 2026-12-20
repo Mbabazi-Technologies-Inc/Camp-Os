@@ -238,7 +238,9 @@ export function passesLuhn(digits: string): boolean {
  */
 function containsCardNumber(text: string): boolean {
   // Groups may be separated by any run of spaces (incl. non-breaking), dashes or dots.
-  const runs = text.match(/\d+(?:[ \t\u00A0\u2007\u202F.\-]+\d+)*/g) ?? [];
+  // Separators include line breaks: a hard-wrapped email can split a card
+  // number across lines. Luhn still has to pass on the joined digits.
+  const runs = text.match(/\d+(?:[\s\u00A0\u2007\u202F.\-]+\d+)*/g) ?? [];
   for (const run of runs) {
     const groups = run.split(/[^\d]+/);
     for (let i = 0; i < groups.length; i++) {

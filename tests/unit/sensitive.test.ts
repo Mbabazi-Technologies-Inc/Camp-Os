@@ -32,6 +32,8 @@ test("payment details are flagged", () => {
   for (const text of [
     "You can charge my card 4111 1111 1111 1111, exp 04/28.",
     "Please charge 4111 1111 1111 1111 12/28.",
+    "Please charge 4111 1111\n1111 1111, expiry 12/28.",
+    "Card:\r\n4111111111\r\n111111 thanks",
     "Please charge 4111  1111  1111  1111, exp 12/28.",
     "Please charge 4111\u00A01111\u00A01111\u00A01111, exp 12/28.",
     "Card 4111-1111-1111-1111-1228 thanks",
