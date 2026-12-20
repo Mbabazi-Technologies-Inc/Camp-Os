@@ -1,0 +1,387 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  IMPORT_LIMITS,
+  ImportBlockedError,
+  ImportError,
+  checkImportUrl,
+  extractFaqEntriesFromText,
+  isVerificationPage,
+  decodeEntities,
+  extractFaqEntries,
+  fetchFaqPage,
+  guessCategory,
+  isPrivateAddress,
+  createSafeLookup,
+  type Transport,
+} from "../../lib/kb-import";
+import { DEMO_FAQ_HTML, DEMO_VERIFICATION_HTML } from "../../lib/demo/sample-faq";
+
+const fixture = (name: string) => readFileSync(join(__dirname, "fixtures", "kb", name), "utf8");
+
+test("the demo FAQ page yields every question with its answer", () => {
+  const entries = extractFaqEntries(DEMO_FAQ_HTML);
+  assert.equal(entries.length, 14);
+  const titles = entries.map((e) => e.title);
+  // Question headings, <summary>, bold lead-in and <dt> layouts all count.
+  for (const title of [
+    "What time is sign-in and sign-out?",
+    "What should my camper bring?",
+    "Can my camper bring snacks?",
+    "Can my child bunk with a friend?",
+    "What is your refund policy?",
+  ]) {
+    assert.ok(titles.includes(title), title);
+  }
+  // Multi-paragraph answers stay together; nav, scripts and footer are dropped.
+  const pickup = entries.find((e) => e.title === "Can someone else pick up my camper?");
+  assert.match(pickup!.content, /photo ID[\s\S]*email the office/);
+  assert.ok(!entries.some((e) => /analytics|Register|Call the office/.test(e.content)));
+  // An intro line with no answer under it is not an entry.
+  assert.ok(!titles.some((t) => t.startsWith("Can't find")));
+});
+
+test("categories are guessed from the question first", () => {
+  const byTitle = Object.fromEntries(extractFaqEntries(DEMO_FAQ_HTML).map((e) => [e.title, e.category]));
+  assert.equal(byTitle["What time is sign-in and sign-out?"], "pickup_times");
+  assert.equal(byTitle["What should my camper bring?"], "packing_list");
+  assert.equal(byTitle["Can campers bring phones or smartwatches?"], "rules");
+  assert.equal(byTitle["What is your refund policy?"], "policy");
+  assert.equal(guessCategory("Where is camp?", "Near the lake."), "other");
+});
+
+test("JSON-LD in <head> is still read when the page has a <main>", () => {
+  const head = fixture("faq-jsonld.html").split("</head>")[0];
+  const entries = extractFaqEntries(`${head}</head><body><main><h3>Unrelated?</h3><p>Text.</p></main></body>`);
+  assert.equal(entries[0].title, "When does registration open?");
+  // ...and when it comes after </main> (some plugins print it at the end of <body>).
+  const script = head.slice(head.indexOf("<script"), head.indexOf("</script>") + 9);
+  const after = extractFaqEntries(`<body><main></main>${script}</body>`);
+  assert.equal(after.length, 3);
+  // Characters that change length when lower-cased ("İ") don't shift offsets.
+  const turkish = extractFaqEntries(`<title>İstanbul Camp</title>${script}<main></main>`);
+  assert.equal(turkish.length, 3);
+  assert.equal(extractFaqEntries(`<p>İİİ</p><main><h3>When is pickup?</h3><p>At 4.</p></main>`)[0].content, "At 4.");
+});
+
+test("schema.org FAQPage markup is preferred and decoded", () => {
+  const entries = extractFaqEntries(fixture("faq-jsonld.html"));
+  assert.deepEqual(
+    entries.map((e) => e.title),
+    ["When does registration open?", "What’s the camper-to-staff ratio?", "Do you offer bursaries?"]
+  );
+  assert.equal(entries[0].content, "Registration for summer 2027 opens on January 28 at 7:00 a.m.");
+  assert.equal(entries[2].content, "Yes & families can apply on the registration form.");
+});
+
+test("an info page without questions falls back to its headed sections", () => {
+  const entries = extractFaqEntries(fixture("info-sections.html"));
+  assert.deepEqual(entries.map((e) => e.title), ["Drop-off and pickup", "What to bring"]);
+  assert.match(entries[1].content, /Sleeping bag and pillow\nWater bottle/);
+  assert.equal(entries[0].category, "pickup_times");
+});
+
+test("long answers are clipped and duplicates dropped", () => {
+  const long = "Camp is great. ".repeat(200);
+  const html = `<h3>What is camp like?</h3><p>${long}</p><h3>What is camp like?</h3><p>Again.</p><h3>Where is camp?</h3><p>By the lake.</p><h3>Who runs it?</h3><p>The director.</p>`;
+  const entries = extractFaqEntries(html);
+  assert.equal(entries.length, 3);
+  assert.ok(entries[0].content.length <= IMPORT_LIMITS.maxContentChars + 2);
+  assert.ok(entries[0].content.endsWith("…"));
+});
+
+test("decodeEntities handles named and numeric entities", () => {
+  assert.equal(decodeEntities("Tom &amp; Jerry&#8217;s &#x2014; caf&eacute;&nbsp;"), "Tom & Jerry’s — café ");
+});
+
+test("only public http(s) pages are accepted", () => {
+  assert.ok(checkImportUrl("https://www.campbigcanoe.ca/get-ready-for-camp/faq/").ok);
+  const bare = checkImportUrl("campmenesetung.ca/faq");
+  assert.ok(bare.ok && bare.url.protocol === "https:");
+  for (const bad of [
+    "",
+    "file:///etc/passwd",
+    "ftp://example.com/faq",
+    "javascript:alert(1)",
+    "http://localhost/faq",
+    "http://intranet/faq",
+    "http://printer.local/",
+    "http://127.0.0.1/",
+    "http://10.0.0.5/faq",
+    "http://169.254.169.254/latest/meta-data/",
+    "http://[::1]/",
+    "http://[fd00::1]/",
+    "http://[::ffff:127.0.0.1]/",
+    "http://[::ffff:7f00:1]/",
+    "http://[::ffff:a9fe:a9fe]/latest/meta-data/",
+    "https://user:pass@example.com/",
+    "https://example.com:8080/faq",
+  ]) {
+    assert.equal(checkImportUrl(bad).ok, false, bad);
+  }
+});
+
+test("private, loopback and reserved addresses are recognised", () => {
+  for (const ip of ["10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "127.0.0.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "255.255.255.255", "::1", "fe80::1", "fc00::1", "::ffff:10.0.0.1", "::ffff:7f00:1", "::ffff:a9fe:a9fe", "64:ff9b::a00:1", "::7f00:1", "ff02::1"]) {
+    assert.ok(isPrivateAddress(ip), ip);
+  }
+  for (const ip of ["8.8.8.8", "172.32.0.1", "142.250.80.46", "2607:f8b0:4004::200e", "::ffff:8.8.8.8", "64:ff9b::808:808"]) {
+    assert.ok(!isPrivateAddress(ip), ip);
+  }
+});
+
+const publicLookup = async () => ["93.184.216.34"];
+
+function fakeFetch(responses: Record<string, () => Response>): Transport {
+  return (async (url: string) => {
+    const make = responses[url];
+    if (!make) throw new Error(`unexpected fetch ${url}`);
+    return make();
+  }) as Transport;
+}
+
+const html = (body: string, headers: Record<string, string> = {}) =>
+  new Response(body, { status: 200, headers: { "content-type": "text/html; charset=utf-8", ...headers } });
+
+test("fetchFaqPage returns the page and follows a public redirect", async () => {
+  const result = await fetchFaqPage("https://camp.example/faq", {
+    lookup: publicLookup,
+    transport: fakeFetch({
+      "https://camp.example/faq": () => new Response(null, { status: 301, headers: { location: "/faq/" } }),
+      "https://camp.example/faq/": () => html("<h3>When?</h3><p>Now.</p>"),
+    }),
+  });
+  assert.equal(result.finalUrl, "https://camp.example/faq/");
+  assert.match(result.html, /When\?/);
+});
+
+test("fetchFaqPage refuses private hosts, private redirects and DNS that points inside", async () => {
+  await assert.rejects(
+    fetchFaqPage("https://camp.example/faq", {
+      lookup: async () => ["10.0.0.7"],
+      transport: fakeFetch({}),
+    }),
+    ImportError
+  );
+  await assert.rejects(
+    fetchFaqPage("https://camp.example/faq", {
+      lookup: async () => ["93.184.216.34", "127.0.0.1"],
+      transport: fakeFetch({}),
+    }),
+    ImportError
+  );
+  await assert.rejects(
+    fetchFaqPage("https://camp.example/faq", {
+      lookup: publicLookup,
+      transport: fakeFetch({
+        "https://camp.example/faq": () =>
+          new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest/" } }),
+      }),
+    }),
+    /Only public web pages/
+  );
+});
+
+test("fetchFaqPage refuses non-HTML, oversized pages and redirect loops", async () => {
+  await assert.rejects(
+    fetchFaqPage("https://camp.example/handbook.pdf", {
+      lookup: publicLookup,
+      transport: fakeFetch({
+        "https://camp.example/handbook.pdf": () =>
+          new Response("%PDF", { status: 200, headers: { "content-type": "application/pdf" } }),
+      }),
+    }),
+    /isn't a web page/
+  );
+  await assert.rejects(
+    fetchFaqPage("https://camp.example/big", {
+      lookup: publicLookup,
+      transport: fakeFetch({
+        "https://camp.example/big": () => html("x".repeat(IMPORT_LIMITS.maxBytes + 10)),
+      }),
+    }),
+    /too large/
+  );
+  await assert.rejects(
+    fetchFaqPage("https://camp.example/a", {
+      lookup: publicLookup,
+      transport: fakeFetch({
+        "https://camp.example/a": () => new Response(null, { status: 302, headers: { location: "/a" } }),
+      }),
+    }),
+    /too many times/
+  );
+  await assert.rejects(
+    fetchFaqPage("https://camp.example/missing", {
+      lookup: publicLookup,
+      transport: fakeFetch({ "https://camp.example/missing": () => new Response("nope", { status: 404 }) }),
+    }),
+    /answered 404/
+  );
+});
+
+test("the connection lookup refuses private answers, so DNS rebinding can't slip through", async () => {
+  const call = (lookup: ReturnType<typeof createSafeLookup>, options: unknown) =>
+    new Promise<{ err: unknown; address: unknown }>((resolve) =>
+      lookup("camp.example", options, (err, address) => resolve({ err, address }))
+    );
+  const publicOnly = createSafeLookup(async () => ["93.184.216.34"]);
+  assert.deepEqual(await call(publicOnly, {}), { err: null, address: "93.184.216.34" });
+  assert.deepEqual(await call(publicOnly, { all: true }), {
+    err: null,
+    address: [{ address: "93.184.216.34", family: 4 }],
+  });
+  const rebinding = createSafeLookup(async () => ["127.0.0.1"]);
+  const refused = await call(rebinding, { all: true });
+  assert.ok(refused.err instanceof ImportError);
+});
+
+test("the default transport never connects when DNS changes to a private address after the check", async () => {
+  let calls = 0;
+  // First answer (the pre-check) is public; the second (the connection) is
+  // loopback, as a rebinding DNS server would do.
+  const rebinding = async () => (calls++ === 0 ? ["93.184.216.34"] : ["127.0.0.1"]);
+  await assert.rejects(fetchFaqPage("https://camp.example/faq", { lookup: rebinding }), /Only public web pages/);
+  assert.equal(calls, 2);
+});
+
+test("a stalled DNS lookup ends at the import deadline", async () => {
+  // AbortSignal.timeout doesn't keep the test process alive on its own.
+  const keepAlive = setTimeout(() => {}, 5000);
+  const started = Date.now();
+  await assert.rejects(
+    fetchFaqPage("https://camp.example/faq", {
+      lookup: () => new Promise(() => {}),
+      transport: fakeFetch({}),
+      timeoutMs: 50,
+    }),
+    /took too long/
+  );
+  assert.ok(Date.now() - started < 2000);
+  clearTimeout(keepAlive);
+});
+
+test("extraction stays linear on hostile markup", () => {
+  for (const hostile of [
+    "<script>".repeat(60_000),
+    "<nav>".repeat(100_000),
+    "<h1".repeat(200_000),
+    "<".repeat(1_000_000),
+    "<main".repeat(100_000),
+    "<!--".repeat(100_000),
+    "&" + "a".repeat(500_000),
+    `<script type="application/ld+json">`.repeat(20_000),
+    "application/ld+json></script>".repeat(40_000) + "<main><h3>When is pickup?</h3><p>At 4.</p></main>",
+    "<script>x</script>".repeat(60_000) + "<main><h3>When?</h3><p>Now.</p></main>",
+  ]) {
+    const started = Date.now();
+    extractFaqEntries(hostile);
+    assert.ok(Date.now() - started < 1500, `${hostile.slice(0, 20)}… took ${Date.now() - started} ms`);
+  }
+});
+
+test("a transport that never answers ends at the import deadline", async () => {
+  const keepAlive = setTimeout(() => {}, 5000);
+  await assert.rejects(
+    fetchFaqPage("https://camp.example/faq", {
+      lookup: publicLookup,
+      transport: () => new Promise<Response>(() => {}),
+      timeoutMs: 50,
+    }),
+    /took too long/
+  );
+  clearTimeout(keepAlive);
+});
+
+// Research, 19 Dec: 4 of 18 lead sites answer a server with a bot-check page.
+test("bot-check pages are recognised; real FAQ pages are not", () => {
+  assert.ok(isVerificationPage(DEMO_VERIFICATION_HTML));
+  assert.ok(isVerificationPage("<html><head><title>Just a moment...</title></head><body></body></html>"));
+  assert.ok(
+    isVerificationPage("<html><body><p>Checking your browser before accessing camp.example.</p></body></html>")
+  );
+  assert.equal(isVerificationPage(DEMO_FAQ_HTML), false);
+  // A loading label on a real, full page doesn't count.
+  const withLoader = DEMO_FAQ_HTML.replace("<main>", '<main><div class="loader">Just a moment...</div>');
+  assert.equal(isVerificationPage(withLoader), false);
+});
+
+test("fetchFaqPage reports a security check instead of proposing junk", async () => {
+  await assert.rejects(
+    fetchFaqPage("https://camp.example/faq", {
+      lookup: async () => ["93.184.216.34"],
+      transport: fakeFetch({ "https://camp.example/faq": () => html(DEMO_VERIFICATION_HTML) }),
+    }),
+    ImportBlockedError
+  );
+  for (const status of [403, 429, 503]) {
+    await assert.rejects(
+      fetchFaqPage("https://camp.example/faq", {
+        lookup: async () => ["93.184.216.34"],
+        transport: fakeFetch({
+          "https://camp.example/faq": () => new Response("blocked", { status, headers: { "content-type": "text/html" } }),
+        }),
+      }),
+      ImportBlockedError,
+      String(status)
+    );
+  }
+});
+
+test("pasted FAQ text: questions start entries, answers follow", () => {
+  const entries = extractFaqEntriesFromText(
+    [
+      "Frequently Asked Questions",
+      "What time is drop-off?",
+      "Drop-off is between 2 and 4 pm on Sunday at the main lodge.",
+      "",
+      "• Can my child bring a phone?",
+      "No. Campers leave phones at home.",
+      "Parents can call the office any time.",
+      "Do you offer financial assistance?",
+      "Yes. Apply through the registration form before 1 April.",
+      "What time is drop-off?",
+      "Duplicate questions are skipped.",
+    ].join("\r\n")
+  );
+  assert.deepEqual(
+    entries.map((e) => e.title),
+    ["What time is drop-off?", "Can my child bring a phone?", "Do you offer financial assistance?"]
+  );
+  assert.equal(entries[1].content, "No. Campers leave phones at home.\nParents can call the office any time.");
+});
+
+test("pasted text with headings but no questions uses the headings", () => {
+  const entries = extractFaqEntriesFromText(
+    [
+      "Camper Demographics",
+      "Campers are aged 7 to 16 and come from across Ontario and beyond.",
+      "Meals",
+      "Three meals and an evening snack are served in the dining hall every day.",
+      "Transportation",
+      "A bus leaves from Toronto on the first Sunday of each session.",
+    ].join("\n")
+  );
+  assert.deepEqual(entries.map((e) => e.title), ["Camper Demographics", "Meals", "Transportation"]);
+});
+
+test("pasted text with nothing FAQ-like yields no entries", () => {
+  assert.deepEqual(extractFaqEntriesFromText("Thanks for visiting our website."), []);
+  assert.deepEqual(extractFaqEntriesFromText(""), []);
+});
+
+test("verification-page detection stays fast on hostile markup (Codex, PR #22)", () => {
+  const hostile = "<p>Just a moment...</p>" + "<script>".repeat(60_000);
+  const started = performance.now();
+  isVerificationPage(hostile);
+  assert.ok(performance.now() - started < 500, "took too long");
+});
+
+test("verification-title check stays fast on repeated unclosed <title (Codex, PR #22)", () => {
+  const hostile = "<title".repeat(200_000);
+  const started = performance.now();
+  assert.equal(isVerificationPage(hostile), false);
+  assert.ok(performance.now() - started < 500, "took too long");
+});
