@@ -67,3 +67,14 @@ test("demo: a security-check page opens the paste box, and pasted text imports",
   await expect(page).toHaveURL(/\/knowledge-base(\?.*)?$/);
   await expect(page.getByText("Is there a canteen at camp?")).toBeVisible();
 });
+
+test("demo: several addresses import together; a blocked page is listed", async ({ page }) => {
+  await startDemo(page);
+  await page.goto("/knowledge-base/import");
+  await page.locator("#url").fill("millstream.camp/faq\nmillstream.camp/health\nexample.org/blocked-fees");
+  await page.getByRole("button", { name: "Find questions", exact: true }).click();
+  // The two demo pages share their answers, so duplicates are dropped.
+  await expect(page.getByRole("heading", { name: "Found 14 entries" })).toBeVisible();
+  await expect(page.getByText("From https://millstream.camp/faq").first()).toBeVisible();
+  await expect(page.getByRole("list", { name: "Pages we couldn't read" })).toContainText("example.org/blocked-fees");
+});

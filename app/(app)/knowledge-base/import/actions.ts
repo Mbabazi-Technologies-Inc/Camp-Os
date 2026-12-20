@@ -16,8 +16,11 @@ import {
   extractFaqEntries,
   extractFaqEntriesFromText,
   fetchFaqPage,
+  importFromUrls,
   isVerificationPage,
+  splitUrls,
   type ImportedEntry,
+  type PageFailure,
 } from "@/lib/kb-import";
 import { KNOWLEDGE_CATEGORY_LABELS } from "@/lib/labels";
 import type { KnowledgeCategory } from "@/lib/supabase/database.types";
@@ -37,6 +40,8 @@ export interface ImportPreviewState {
   blocked?: boolean;
   /** Text the director pasted, kept so a failed attempt can be edited. */
   pastedText?: string;
+  /** Several addresses: the ones that couldn't be read, with the reason. */
+  failures?: PageFailure[];
   /** When this state was made, so the form shows the newest of preview/save. */
   at?: number;
 }
@@ -89,6 +94,9 @@ export async function previewFaqImport(
   }
 
   const raw = field(formData, "url");
+  const urls = splitUrls(raw);
+  if (urls.length > 1) return previewSeveral(raw, urls, started);
+
   const check = checkImportUrl(raw);
   if (!check.ok) return { error: check.error, sourceUrl: raw, at: Date.now() };
 
@@ -100,9 +108,7 @@ export async function previewFaqImport(
       html = page.html;
       sourceUrl = page.finalUrl;
     } else {
-      // Demo mode: a sample page stands in for the internet. An address with
-      // "blocked" in it shows what a site's security check looks like.
-      html = /blocked/i.test(check.url.pathname + check.url.hostname) ? DEMO_VERIFICATION_HTML : DEMO_FAQ_HTML;
+      html = demoPage(check.url);
       if (isVerificationPage(html)) throw new ImportBlockedError();
     }
   } catch (error) {
@@ -126,6 +132,55 @@ export async function previewFaqImport(
   }
   const at = Date.now();
   return { sourceUrl, entries, elapsedMs: at - started, at };
+}
+
+/**
+ * Demo mode: a sample page stands in for the internet. An address with
+ * "blocked" in it shows what a site's security check looks like.
+ */
+function demoPage(url: URL): string {
+  return /blocked/i.test(url.pathname + url.hostname) ? DEMO_VERIFICATION_HTML : DEMO_FAQ_HTML;
+}
+
+/**
+ * Several addresses (issue #36): every address is checked before anything is
+ * fetched, then the pages are read a few at a time within one time limit.
+ * Pages that fail are listed and the rest still import.
+ */
+async function previewSeveral(raw: string, urls: string[], started: number): Promise<ImportPreviewState> {
+  if (urls.length > IMPORT_LIMITS.maxUrls) {
+    return { error: `You can import up to ${IMPORT_LIMITS.maxUrls} addresses at a time.`, sourceUrl: raw, at: Date.now() };
+  }
+  const checked: string[] = [];
+  for (const url of urls) {
+    const check = checkImportUrl(url);
+    if (!check.ok) return { error: `${url}: ${check.error}`, sourceUrl: raw, at: Date.now() };
+    checked.push(check.url.toString());
+  }
+
+  const readPage = async (url: string, timeoutMs: number) => {
+    if (isSupabaseConfigured()) return (await fetchFaqPage(url, { timeoutMs })).html;
+    const check = checkImportUrl(url);
+    const html = check.ok ? demoPage(check.url) : DEMO_FAQ_HTML;
+    if (isVerificationPage(html)) throw new ImportBlockedError();
+    return html;
+  };
+  const { entries, failures } = await importFromUrls(checked, readPage);
+  const blocked = failures.some((f) => f.blocked);
+
+  if (entries.length === 0) {
+    return {
+      sourceUrl: raw,
+      error: blocked
+        ? "We couldn't read any of those pages. If your website has a security check, copy the FAQ text from your browser and paste it below instead."
+        : "We couldn't find questions and answers on any of those pages. Paste the text below, or add entries by hand.",
+      failures,
+      blocked: true,
+      at: Date.now(),
+    };
+  }
+  const at = Date.now();
+  return { sourceUrl: raw, entries, failures, elapsedMs: at - started, at };
 }
 
 const CATEGORIES = new Set(Object.keys(KNOWLEDGE_CATEGORY_LABELS));

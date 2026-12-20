@@ -16,6 +16,8 @@ export interface ImportedEntry {
   title: string;
   content: string;
   category: KnowledgeCategory;
+  /** The page it came from, when the import read more than one. */
+  source?: string;
 }
 
 export const IMPORT_LIMITS = {
@@ -27,6 +29,14 @@ export const IMPORT_LIMITS = {
   maxEntries: 60,
   maxTitleChars: 160,
   maxContentChars: 1_500,
+  /** Addresses in one import: camps often split answers over several pages. */
+  maxUrls: 10,
+  /** Pages fetched at the same time. */
+  concurrency: 3,
+  /** Whole multi-page import. Each page still has its own 8-second limit. */
+  overallTimeoutMs: 20_000,
+  /** Entries in one import across all its pages. */
+  maxTotalEntries: 150,
 } as const;
 
 export type UrlCheck = { ok: true; url: URL } | { ok: false; error: string };
@@ -707,4 +717,97 @@ export function extractFaqEntries(html: string): ImportedEntry[] {
   }
 
   return finishEntries(pairs);
+}
+
+// ---------------------------------------------------------------------------
+// Several addresses (issue #36)
+// ---------------------------------------------------------------------------
+
+/** Splits the address box into addresses: one per line (commas and spaces work too). */
+export function splitUrls(raw: string): string[] {
+  const seen = new Set<string>();
+  const urls: string[] = [];
+  for (const part of raw.split(/[\s,]+/)) {
+    const url = part.trim();
+    if (!url || seen.has(url.toLowerCase())) continue;
+    seen.add(url.toLowerCase());
+    urls.push(url);
+  }
+  return urls;
+}
+
+/**
+ * Joins entries from several pages in the order the director listed them:
+ * the first page's wording wins when two pages answer the same question, and
+ * the total is capped.
+ */
+export function mergeEntries(lists: ImportedEntry[][]): ImportedEntry[] {
+  const seen = new Set<string>();
+  const merged: ImportedEntry[] = [];
+  for (const list of lists) {
+    for (const entry of list) {
+      const key = entry.title.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(entry);
+      if (merged.length >= IMPORT_LIMITS.maxTotalEntries) return merged;
+    }
+  }
+  return merged;
+}
+
+export interface PageFailure {
+  url: string;
+  error: string;
+  blocked: boolean;
+}
+
+const OVERALL_TIMEOUT_MESSAGE = "Not read: the import ran out of time. Try this address on its own.";
+const NO_ENTRIES_MESSAGE = "No questions and answers found on this page.";
+
+/**
+ * Reads several pages, a few at a time, within one overall deadline. Each page
+ * gets the time that's left (at most its usual limit), so one slow page can't
+ * stall the rest, and a page that fails doesn't stop the others. `readPage`
+ * returns a page's HTML; it is fetchFaqPage in production and a sample page in
+ * demo mode.
+ */
+export async function importFromUrls(
+  urls: string[],
+  readPage: (url: string, timeoutMs: number) => Promise<string>,
+  options: { overallTimeoutMs?: number; concurrency?: number; now?: () => number } = {}
+): Promise<{ entries: ImportedEntry[]; failures: PageFailure[] }> {
+  const now = options.now ?? Date.now;
+  const deadline = now() + (options.overallTimeoutMs ?? IMPORT_LIMITS.overallTimeoutMs);
+  const results: Array<ImportedEntry[] | PageFailure> = new Array(urls.length);
+  let next = 0;
+
+  const worker = async () => {
+    while (next < urls.length) {
+      const index = next++;
+      const url = urls[index];
+      const left = deadline - now();
+      if (left <= 250) {
+        results[index] = { url, error: OVERALL_TIMEOUT_MESSAGE, blocked: false };
+        continue;
+      }
+      try {
+        const html = await readPage(url, Math.min(IMPORT_LIMITS.timeoutMs, left));
+        const entries = extractFaqEntries(html).map((entry) => ({ ...entry, source: url }));
+        results[index] = entries.length > 0 ? entries : { url, error: NO_ENTRIES_MESSAGE, blocked: false };
+      } catch (error) {
+        results[index] = {
+          url,
+          error: error instanceof ImportError ? error.message : "We couldn't load that page.",
+          blocked: error instanceof ImportBlockedError,
+        };
+      }
+    }
+  };
+  const workers = Math.max(1, Math.min(options.concurrency ?? IMPORT_LIMITS.concurrency, urls.length));
+  await Promise.all(Array.from({ length: workers }, worker));
+
+  const failures = results.filter((r): r is PageFailure => !Array.isArray(r));
+  const entries = mergeEntries(results.filter((r): r is ImportedEntry[] => Array.isArray(r)));
+  return { entries, failures };
 }
