@@ -158,6 +158,8 @@ test("banking details stay tier 1 when stated or given with a number", () => {
     "My bank account number is on the attached form.",
     "Can you charge the card on file with security code 2027?",
     "The CVV is 1999.",
+    "My debit card PIN is 8426.",
+    "Pin: 4402, please use it for the deposit.",
   ]) {
     assert.ok(scanForSensitiveContent(text).kinds.includes("payment"), text);
   }
@@ -356,4 +358,9 @@ test("a tablet the camper brings is a device, a tablet they take is a dose", () 
   ]) {
     assert.ok(scanForSensitiveContent(text).sensitive, text);
   }
+});
+
+test("safety pins and name-tag pins aren't payment details", () => {
+  assert.equal(scanForSensitiveContent("Should campers bring safety pins for name tags?").sensitive, false);
+  assert.equal(scanForSensitiveContent("Bring a safety pin for the bib.").sensitive, false);
 });

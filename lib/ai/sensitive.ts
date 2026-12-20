@@ -199,6 +199,9 @@ const BANKING_PATTERNS: RegExp[] = [
   /\bswift\s+code\b/i,
   /\b(cvv|cvc|security code)\b/i,
   /\bcard\s+(number|no\.?|#)\b/i,
+  // PINs: "debit card PIN", "bank PIN", or "PIN is 8426". Not "safety pin".
+  /\b(debit|credit|bank|banking|card|atm)\s+(card\s+)?pins?\b/i,
+  /\bpin\s*(number|code|#)?\s*(is|:|=|-)?\s*\d{4,6}\b/i,
 ];
 
 /** True when a 13-19 digit string passes the Luhn check used by payment cards. */
