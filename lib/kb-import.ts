@@ -580,7 +580,11 @@ export function isVerificationPage(html: string): boolean {
   if (!VERIFICATION_PHRASES.test(html.slice(0, 20_000))) return false;
   // A phrase in the body only counts on a near-empty page, so a real FAQ
   // with a "Just a moment..." loading label isn't mistaken for a check.
-  const text = stripTags(html.replace(/<(script|style|noscript)\b[\s\S]*?<\/\1\s*>/gi, " "))
+  // The same single-pass scanner the extractor uses, so hostile markup (many
+  // unclosed <script> tags) can't make this slow.
+  const text = pageLines(scanPage(html).marked)
+    .join(" ")
+    .replace(/[\u0001-\u0003]H?\d?/g, " ")
     .replace(/\s+/g, " ")
     .trim();
   return text.length < 600;

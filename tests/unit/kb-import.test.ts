@@ -371,3 +371,10 @@ test("pasted text with nothing FAQ-like yields no entries", () => {
   assert.deepEqual(extractFaqEntriesFromText("Thanks for visiting our website."), []);
   assert.deepEqual(extractFaqEntriesFromText(""), []);
 });
+
+test("verification-page detection stays fast on hostile markup (Codex, PR #22)", () => {
+  const hostile = "<p>Just a moment...</p>" + "<script>".repeat(60_000);
+  const started = performance.now();
+  isVerificationPage(hostile);
+  assert.ok(performance.now() - started < 500, "took too long");
+});
