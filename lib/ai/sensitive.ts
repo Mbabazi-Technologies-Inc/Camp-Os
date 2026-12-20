@@ -209,7 +209,7 @@ const BANKING_PATTERNS: RegExp[] = [
   /\b(transit|routing|institution)\s+(number|no\.?|#)/i,
   /\biban\b/i,
   /\bswift\s+code\b/i,
-  /\b(cvv|cvc|security code)\b/i,
+  /\b(cvv2?|cvc2?|cid|security code)\b/i,
   /\bcard\s+(number|no\.?|#)\b/i,
   // PINs: "debit card PIN", "bank PIN", or "PIN is 8426". Not "safety pin".
   /\b(debit|credit|bank|banking|card|atm)\s+(card\s+)?pins?\b/i,
@@ -377,8 +377,13 @@ const CONTAINER_AFTER_VOLUME =
 /** "Two units" is a dose only next to medical context ("4 units of insulin"). */
 const UNIT_COUNT = /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half)(\s|-)?units?\b/i;
 
+/** Spoon measures ("1 tsp", "half a teaspoon", "2 tbsp") are liquid-medicine doses. */
+const SPOON_DOSE =
+  /(\b(\d+(\.\d+)?|one|two|three|four|half an?|half|a|an)|1\/2|½)(\s|-)*(tsp|tsps|teaspoons?|teaspoonfuls?|tbsp|tbsps|tablespoons?)\b/i;
+
 function containsDose(text: string): boolean {
   if (DOSAGE_PATTERN.test(text)) return true;
+  if (SPOON_DOSE.test(text)) return true;
   if (UNIT_COUNT.test(text) && (DOSE_CONTEXT.test(text) || MEDICAL_PATTERNS.some((re) => re.test(text)))) {
     return true;
   }

@@ -161,6 +161,7 @@ test("banking details stay tier 1 when stated or given with a number", () => {
     "Can you charge the card on file with security code 2027?",
     "The CVV is 1999.",
     "My debit card PIN is 8426.",
+    "Can you charge the card on file with CVV2 123?",
     "My account number is 1234567.",
     "Our account no. is 00412 77.",
     "Can you refund to bank account number 12 34 56 78?",
@@ -392,4 +393,15 @@ test("unit counts are doses only with medical context", () => {
   assert.equal(scanForSensitiveContent("Can we reserve two units for family camp?").sensitive, false);
   assert.ok(scanForSensitiveContent("He takes 4 units of insulin before dinner.").sensitive);
   assert.ok(scanForSensitiveContent("Give two units at breakfast, it's his dose.").sensitive);
+});
+
+test("spoon measures are doses", () => {
+  for (const text of [
+    "My son takes 1 tsp of amoxicillin at bedtime.",
+    "Half a teaspoon of the syrup after lunch.",
+    "She needs 2 tbsp of her medicine each morning.",
+    "Give ½ tsp before bed.",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).sensitive, text);
+  }
 });
