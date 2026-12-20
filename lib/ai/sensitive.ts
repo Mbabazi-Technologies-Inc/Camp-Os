@@ -40,6 +40,7 @@ export interface SensitiveScan {
 export const SENSITIVE_LABEL = "Sensitive: handle personally";
 
 const MEDICAL_PATTERNS: RegExp[] = [
+  /\b(dose|doses|dosage|dosing)\b/i,
   /\ballerg(y|ies|ic)\b/i,
   /\banaphyla(xis|ctic)\b/i,
   /\bepi-?pens?\b/i,
@@ -325,7 +326,7 @@ const CODE_LABEL_BEFORE =
 
 /** A dose ("10mg", "2 puffs") is always someone's own medical detail. */
 const DOSAGE_PATTERN =
-  /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half)\s?(mg|mcg|µg|units?|iu|puffs?|pills?|capsules?)\b/i;
+  /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half)(\s|-)?(mg|mcg|µg|milligrams?|micrograms?|units?|iu|puffs?|pills?|capsules?)\b/i;
 /**
  * "Tablet" is also a device ("Can my child bring one tablet to camp?"). A
  * tablet count is a dose unless the email is plainly about devices and has no
@@ -344,7 +345,7 @@ const DEVICE_CONTEXT =
  * an unrelated "water bottle" elsewhere can't exempt "5ml amoxicillin".
  * Unknown cases stay tier 1, since drug names can't be listed.
  */
-const VOLUME_PATTERN = /\b\d+(\.\d+)?\s?(ml|cc)\b/gi;
+const VOLUME_PATTERN = /\b\d+(\.\d+)?(\s|-)?(ml|cc|millilit(er|re)s?)\b/gi;
 const DOSE_CONTEXT = /\b(dose|doses|dosage|syrup|liquid medicine|teaspoons?|tsp|twice a day|once a day|daily|every \d+ hours)\b/i;
 const CONTAINER_AFTER_VOLUME =
   /^\s*(\w+\s+){0,2}(bottles?|water|drinks?|sunscreen|sunblock|shampoo|conditioner|soap|lotion|bug spray|insect repellent|toiletr(y|ies)|containers?|thermos|flask|cup|jug)\b/i;

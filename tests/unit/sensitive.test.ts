@@ -364,3 +364,16 @@ test("safety pins and name-tag pins aren't payment details", () => {
   assert.equal(scanForSensitiveContent("Should campers bring safety pins for name tags?").sensitive, false);
   assert.equal(scanForSensitiveContent("Bring a safety pin for the bib.").sensitive, false);
 });
+
+test("hyphenated and spelled-out doses are tier 1", () => {
+  for (const text of [
+    "Sam needs a 5-mg dose of amoxicillin each evening.",
+    "Sam needs 5 milligrams of amoxicillin each evening.",
+    "Give 10-ml of the syrup at night.",
+    "She takes 250 micrograms in the morning.",
+    "The dose is half a capsule at lunch.",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).sensitive, text);
+  }
+  assert.equal(scanForSensitiveContent("How are medication doses handled at camp?").sensitive, false);
+});
