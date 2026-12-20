@@ -318,6 +318,11 @@ test("container volumes aren't doses without medical context", () => {
   assert.ok(scanForSensitiveContent("10ml of amoxicillin twice a day, can the nurse do that?").sensitive);
   assert.ok(scanForSensitiveContent("My son needs 5ml amoxicillin at bedtime. Should he bring a water bottle?").sensitive);
   assert.ok(scanForSensitiveContent("Please pack a 500ml water bottle. He also takes 5ml amoxicillin.").sensitive);
+  assert.ok(
+    scanForSensitiveContent("My son needs one tablet (amoxicillin) tonight. Should he bring a water bottle?").sensitive
+  );
+  assert.ok(scanForSensitiveContent("One tablet at noon. Can she bring her iPad?").sensitive);
+  assert.equal(scanForSensitiveContent("Can my child bring one tablet to camp?").sensitive, false);
 });
 
 test("the word 'policy' alone doesn't make a disclosure a question", () => {

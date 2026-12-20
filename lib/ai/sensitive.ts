@@ -330,7 +330,8 @@ const DOSAGE_PATTERN =
  * doses; unknown cases stay tier 1.
  */
 const TABLET_COUNT = /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half|a)\s?tablets?\b/i;
-const TABLET_AS_DOSE = /\b(tak(e|es|ing|en)|took|give|gives|given|giving|swallow\w*)\s+(\w+\s+){0,2}tablets?\b|\btablets?\s+(of|at|twice|once|every|with|before|after|each)\b/i;
+const TABLET_AS_DOSE =
+  /\b(tak(e|es|ing|en)|took|give|gives|given|giving|swallow\w*|needs?|needed|prescribed)\s+(\w+\s+){0,2}tablets?\b|\btablets?\s*(\(|of\b|at\b|twice\b|once\b|every\b|with\b|before\b|after\b|each\b|tonight\b|in the morning\b)/i;
 const DEVICE_CONTEXT =
   /\b(ipads?|kindles?|e-?readers?|devices?|electronics?|screens?|phones?|smart ?phones?|laptops?|chargers?|games?|gaming|wi-?fi|movies?|apps?|screen time|tech|bring|bringing|pack|packing|charg\w*|play\w*|watch\w*|read\w*)\b/i;
 /**
@@ -349,7 +350,13 @@ function containsDose(text: string): boolean {
   if (DOSAGE_PATTERN.test(text)) return true;
   if (TABLET_COUNT.test(text)) {
     const medical = DOSE_CONTEXT.test(text) || MEDICAL_PATTERNS.some((re) => re.test(text));
-    if (medical || TABLET_AS_DOSE.test(text) || !DEVICE_CONTEXT.test(text)) return true;
+    if (medical || TABLET_AS_DOSE.test(text)) return true;
+    // The device exemption is judged per sentence that mentions a tablet, so
+    // an unrelated "Should he bring a water bottle?" can't exempt "My son needs
+    // one tablet (amoxicillin) tonight."
+    const sentences = text.split(/(?<=[.!?])\s+|\n+/);
+    const tabletSentences = sentences.filter((sentence) => TABLET_COUNT.test(sentence));
+    if (tabletSentences.some((sentence) => !DEVICE_CONTEXT.test(sentence))) return true;
   }
   const volumes = [...text.matchAll(VOLUME_PATTERN)];
   if (volumes.length === 0) return false;
