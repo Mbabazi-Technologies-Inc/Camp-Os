@@ -216,7 +216,7 @@ const BANKING_PATTERNS: RegExp[] = [
   /\bcard\s+(number|no\.?|#)\b/i,
   // PINs: "debit card PIN", "bank PIN", or "PIN is 8426". Not "safety pin".
   /\b(debit|credit|bank|banking|card|atm)\s+(card\s+)?pins?\b/i,
-  /\bpin\s*(number|code|#)?\s*(is|:|=|-)?\s*\d{4,6}\b/i,
+  /\bpin\s*(number|code|#)?\s*(is|:|=|-)?\s*\d(?:[\s.\-]*\d){3,7}\b/i,
 ];
 
 /** True when a 13-19 digit string passes the Luhn check used by payment cards. */
@@ -404,8 +404,12 @@ const CONTAINER_AFTER_VOLUME =
 /** "Two units" is a dose only next to medical context ("4 units of insulin"). */
 const UNIT_COUNT = /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half)(\s|-)?units?\b/i;
 
-const FOOD_OR_UTENSIL_CONTEXT =
-  /\b(pack|packing|bring|meals?|cutlery|utensils?|forks?|knives|plates?|bowls?|sugar|salt|flour|butter|oil|baking|bake|recipes?|cook\w*|kitchen|cereal|coffee|tea|jam|sauce|vanilla|cinnamon|snacks?|lunch box)\b/i;
+/** "pack/bring/need … a teaspoon" or "a teaspoon for meals/eating": cutlery. */
+const UTENSIL_BEFORE = /\b(pack|packing|bring|bringing|need|needs|buy|borrow|lend|forgot|lost)\s+(\w+\s+){0,2}$/i;
+const UTENSIL_AFTER = /^\s*(for|to)\s+(meals?|eating|lunch|breakfast|dinner|snacks?|camp|cooking|baking|the kitchen|the bake sale)\b/i;
+/** "two tablespoons of sugar": a food measure. */
+const FOOD_AFTER =
+  /^\s*of\s+(\w+\s+)?(sugar|salt|flour|butter|oil|vanilla|cinnamon|cocoa|baking soda|baking powder|jam|honey|peanut butter|milk|water|coffee|tea)\b/i;
 
 /** Spoon measures ("1 tsp", "half a teaspoon", "2 tbsp") are liquid-medicine doses. */
 const SPOON_DOSE =
@@ -419,8 +423,19 @@ function containsDose(text: string): boolean {
     // tablespoons of sugar for the bake sale").
     const medical = DOSE_CONTEXT.test(text) || MEDICAL_PATTERNS.some((re) => re.test(text));
     if (medical) return true;
-    const spoonSentences = text.split(/(?<=[.!?])\s+|\n+/).filter((sentence) => SPOON_DOSE.test(sentence));
-    if (spoonSentences.some((sentence) => !FOOD_OR_UTENSIL_CONTEXT.test(sentence))) return true;
+    // Judged per spoon: it is food or cutlery only when the words right around
+    // it say so ("pack a teaspoon", "a teaspoon for meals", "two tablespoons of
+    // sugar"). "1 tsp of amoxicillin with meals" names something else after
+    // "of", so it stays a dose.
+    const spoonRe = new RegExp(SPOON_DOSE.source, "gi");
+    for (const m of text.matchAll(spoonRe)) {
+      const start = m.index ?? 0;
+      const before = text.slice(Math.max(0, start - 30), start);
+      const after = text.slice(start + m[0].length, start + m[0].length + 40);
+      const utensil = UTENSIL_BEFORE.test(before) || UTENSIL_AFTER.test(after);
+      const food = FOOD_AFTER.test(after);
+      if (!utensil && !food) return true;
+    }
   }
   if (UNIT_COUNT.test(text) && (DOSE_CONTEXT.test(text) || MEDICAL_PATTERNS.some((re) => re.test(text)))) {
     return true;

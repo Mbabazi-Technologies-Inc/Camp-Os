@@ -161,6 +161,7 @@ test("banking details stay tier 1 when stated or given with a number", () => {
     "Can you charge the card on file with security code 2027?",
     "The CVV is 1999.",
     "My debit card PIN is 8426.",
+    "PIN: 8 4 2 6",
     "Can you charge the card on file with CVV2 123?",
     "My account number is 1234567.",
     "Our account no. is 00412 77.",
@@ -447,5 +448,7 @@ test("answering questions is not asking one; food spoons aren't doses", () => {
     false
   );
   assert.ok(scanForSensitiveContent("Half a teaspoon of the syrup after lunch.").sensitive);
+  assert.ok(scanForSensitiveContent("My son takes 1 tsp of amoxicillin with meals.").sensitive);
+  assert.ok(scanForSensitiveContent("Give 2 tsp of the pink one with breakfast.").sensitive);
   assert.equal(scanForSensitiveContent("I have a quick question about allergies at meals.").sensitive, false);
 });
