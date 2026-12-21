@@ -377,9 +377,15 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
         (QUESTION_SIGNALS.test(clause) || POLICY_REQUEST.test(clause)) && !topicStatedBeforeAsking(clause, patterns);
       // This holds whether or not the sentence ends in "?": "How is medication
       // stored, severe peanut allergy confirmed?" still states the allergy.
-      if (askingPhraseCovers) return false;
+      // An asking phrase covers a following list ("I'm wondering whether you
+      // handle allergies, medications and inhalers") but not a stated detail
+      // after it ("Please share your medication policy, severe peanut allergy
+      // confirmed"), so later parts are still checked.
       const allParts = clause.split(/,\s+|\s+[–—-]\s+/);
-      const isListItem = (part: string) => part.split(/\s+/).length <= 2;
+      const STATEMENT_VERB =
+        /\b(confirmed|diagnosed|has|have|had|is|are|was|were|takes?|took|needs?|uses?|carries|gets?|got|suffers?|note|noted)\b/i;
+      const isListItem = (part: string) =>
+        part.split(/\s+/).length <= (askingPhraseCovers ? 4 : 2) && !STATEMENT_VERB.test(part);
       return allParts.slice(1).some((part, i) => {
         if (!patterns.some((re) => re.test(part)) || isQuestionLike(part, false, patterns)) return false;
         if (isListItem(part)) return false;
@@ -454,7 +460,9 @@ const DEVICE_CONTEXT =
 const VOLUME_PATTERN = /\b\d+(\.\d+)?(\s|-)?(ml|cc|millilit(er|re)s?)\b/gi;
 const DOSE_CONTEXT = /\b(dose|doses|dosage|syrup|liquid medicine|twice a day|once a day|daily|every \d+ hours)\b/i;
 const CONTAINER_AFTER_VOLUME =
-  /^\s*(\w+\s+){0,2}(bottles?|water|drinks?|sunscreen|sunblock|shampoo|conditioner|soap|lotion|bug spray|insect repellent|toiletr(y|ies)|containers?|thermos|flask|cup|jug)\b/i;
+  /^\s*((water|reusable|refillable|insulated|plastic|metal|steel|stainless|travel|sports?|squeeze|drink|drinking|spf\s*\d+)\s+)?(bottles?|sunscreen|sunblock|shampoo|conditioner|soap|lotion|bug spray|insect repellent|toiletr(y|ies)|containers?|thermos|flask|cup|jug|tube|can)\b/i;
+// Only the words right after the volume count, with at most one describing
+// word ("500ml water bottle"); "5 ml amoxicillin with water" is not a container.
 
 /** "Two units" is a dose only next to medical context ("4 units of insulin"). */
 /**

@@ -469,6 +469,8 @@ test("article-led doses and disclosures after a question opener are tier 1", () 
     "How is medication stored, severe peanut allergy confirmed.",
     "How is medication stored, severe peanut allergy confirmed?",
     "How is medication stored, and please note the confirmed peanut allergy.",
+    "Please share your medication policy, severe peanut allergy confirmed.",
+    "My son takes 5 ml amoxicillin with water.",
   ]) {
     assert.ok(scanForSensitiveContent(text).sensitive, text);
   }
