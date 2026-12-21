@@ -724,12 +724,22 @@ export function extractFaqEntries(html: string): ImportedEntry[] {
 // ---------------------------------------------------------------------------
 
 /**
- * Splits the address box into addresses: one per line (commas and spaces work
- * too). Exact repeats are dropped; case is kept, because paths and queries can
+ * Splits the address box into addresses: one per line (spaces, or a comma
+ * followed by a space, work too). Exact repeats are dropped; case is kept, because paths and queries can
  * be case-sensitive ("/FAQ" and "/faq" may be different pages).
  */
 export function splitUrls(raw: string): string[] {
-  return [...new Set(raw.split(/[\s,]+/).map((part) => part.trim()).filter(Boolean))];
+  // Split on whitespace only: a comma can be part of an address
+  // ("faq?topics=health,fees"). A comma or semicolon left at the end of a part
+  // ("camp.example/health, camp.example/faq") is a list separator and dropped.
+  return [
+    ...new Set(
+      raw
+        .split(/\s+/)
+        .map((part) => part.replace(/[,;]+$/, "").trim())
+        .filter(Boolean)
+    ),
+  ];
 }
 
 /**

@@ -405,6 +405,11 @@ test("several addresses: split and de-duplicated", () => {
   // The same address on two lines is one address, not two glued together.
   assert.deepEqual(splitUrls("https://camp.example/faq\nhttps://camp.example/faq"), ["https://camp.example/faq"]);
   assert.deepEqual(splitUrls("camp.example/faq"), ["camp.example/faq"]);
+  // A comma inside an address stays in it (Codex, #38); a trailing one separates.
+  assert.deepEqual(splitUrls("https://camp.example/faq?topics=health,fees\ncamp.example/bus,"), [
+    "https://camp.example/faq?topics=health,fees",
+    "camp.example/bus",
+  ]);
 });
 
 test("merging keeps the first page's answer and caps the total", () => {
