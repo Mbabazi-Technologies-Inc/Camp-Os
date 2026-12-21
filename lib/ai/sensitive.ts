@@ -253,8 +253,9 @@ function ibanChecksumOk(iban: string): boolean {
 export function containsIban(text: string): boolean {
   // The candidate may run on into following words ("... 54 32 GBP"), so every
   // length from 15 to 34 characters is checksum-tested from the start.
-  for (const m of text.matchAll(/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,40}/g)) {
-    const compact = m[0].replace(/ /g, "");
+  // Case-insensitive: parents type "gb82 west …" as often as "GB82 WEST …".
+  for (const m of text.matchAll(/\b[A-Za-z]{2}\d{2}(?:[ ]?[A-Za-z0-9]){11,40}/g)) {
+    const compact = m[0].replace(/ /g, "").toUpperCase();
     for (let length = 15; length <= Math.min(34, compact.length); length++) {
       if (ibanChecksumOk(compact.slice(0, length))) return true;
     }
@@ -374,7 +375,9 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
       // "and injuries handled at camp") is not a statement.
       const askingPhraseCovers =
         (QUESTION_SIGNALS.test(clause) || POLICY_REQUEST.test(clause)) && !topicStatedBeforeAsking(clause, patterns);
-      if (asks || askingPhraseCovers) return false;
+      // This holds whether or not the sentence ends in "?": "How is medication
+      // stored, severe peanut allergy confirmed?" still states the allergy.
+      if (askingPhraseCovers) return false;
       const parts = clause.split(/,\s+|\s+[–—-]\s+/).slice(1);
       return parts.some(
         (part) =>

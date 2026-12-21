@@ -165,6 +165,8 @@ test("banking details stay tier 1 when stated or given with a number", () => {
     "Can you refund to IBAN GB82 WEST 12 34 56 98 76 54 32?",
     "Refund to GB82WEST12345698765432 please.",
     "Can you refund to IBAN GB82 WEST 12 34 56 98 76 54 32 GBP?",
+    "Can you refund to IBAN gb82 west 12 34 56 98 76 54 32?",
+    "Refund to Gb82 West 1234 5698 7654 32 thanks.",
     "Can you charge the card on file with CVV2 123?",
     "My account number is 1234567.",
     "Our account no. is 00412 77.",
@@ -463,6 +465,7 @@ test("article-led doses and disclosures after a question opener are tier 1", () 
     "My son takes a capsule of amoxicillin at bedtime.",
     "She needs a pill with breakfast.",
     "How is medication stored, severe peanut allergy confirmed.",
+    "How is medication stored, severe peanut allergy confirmed?",
   ]) {
     assert.ok(scanForSensitiveContent(text).sensitive, text);
   }
