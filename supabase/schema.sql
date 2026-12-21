@@ -405,6 +405,12 @@ create policy "Members manage their camp email drafts" on public.email_drafts
   for all using (camp_id = public.user_camp_id())
   with check (camp_id = public.user_camp_id());
 
+-- Knowledge-base entries a draft drew on, shown as "Based on: ..." (#37):
+-- [{"id": "<knowledge_base id or null>", "title": "..."}]. Null for drafts made
+-- before this was recorded; an empty array means no camp answer matched.
+-- Covered by the table's existing policy.
+alter table public.email_drafts add column if not exists ai_sources jsonb;
+
 create index if not exists email_drafts_camp_id_idx on public.email_drafts (camp_id);
 create index if not exists email_drafts_status_idx on public.email_drafts (status);
 

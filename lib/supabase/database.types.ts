@@ -333,6 +333,8 @@ export interface Database {
           suggested_task_title: string | null;
           suggested_task_due: string | null;
           suggested_task_accepted: boolean;
+          /** Knowledge-base entries the draft drew on; null for drafts made before this was recorded. */
+          ai_sources: { id: string | null; title: string }[] | null;
           status: EmailDraftStatus;
           created_at: string;
           updated_at: string;
