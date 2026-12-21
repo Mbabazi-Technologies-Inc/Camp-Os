@@ -15,6 +15,10 @@ import {
   guessCategory,
   isPrivateAddress,
   createSafeLookup,
+  importFromUrls,
+  reviewedCount,
+  mergeEntries,
+  splitUrls,
   type Transport,
 } from "../../lib/kb-import";
 import { DEMO_FAQ_HTML, DEMO_VERIFICATION_HTML } from "../../lib/demo/sample-faq";
@@ -384,4 +388,110 @@ test("verification-title check stays fast on repeated unclosed <title (Codex, PR
   const started = performance.now();
   assert.equal(isVerificationPage(hostile), false);
   assert.ok(performance.now() - started < 500, "took too long");
+});
+
+// --- Issue #36: several addresses -----------------------------------------
+
+test("several addresses: split and de-duplicated", () => {
+  assert.deepEqual(splitUrls(" camp.example/faq\ncamp.example/health, camp.example/faq \n\n"), [
+    "camp.example/faq",
+    "camp.example/health",
+  ]);
+  // Paths can be case-sensitive, so /FAQ and /faq are both kept (Codex, #38).
+  assert.deepEqual(splitUrls("https://camp.example/FAQ\nhttps://camp.example/faq?Session=A"), [
+    "https://camp.example/FAQ",
+    "https://camp.example/faq?Session=A",
+  ]);
+  // The same address on two lines is one address, not two glued together.
+  assert.deepEqual(splitUrls("https://camp.example/faq\nhttps://camp.example/faq"), ["https://camp.example/faq"]);
+  assert.deepEqual(splitUrls("camp.example/faq"), ["camp.example/faq"]);
+  // A comma inside an address stays in it (Codex, #38); a trailing one separates.
+  assert.deepEqual(splitUrls("https://camp.example/faq?topics=health,fees\ncamp.example/bus,"), [
+    "https://camp.example/faq?topics=health,fees",
+    "camp.example/bus",
+  ]);
+});
+
+test("merging keeps the first page's answer and caps the total", () => {
+  const merged = mergeEntries([
+    [{ title: "What time is pickup?", content: "4:30", category: "pickup_times" }],
+    [
+      { title: "what time is pickup?", content: "5:00", category: "pickup_times" },
+      { title: "Who is the nurse?", content: "Our RN.", category: "policy" },
+    ],
+  ]);
+  assert.deepEqual(merged.map((e) => e.content), ["4:30", "Our RN."]);
+  const many = Array.from({ length: 4 }, (_, p) =>
+    Array.from({ length: 60 }, (_, i) => ({ title: `Q${p}-${i}?`, content: "A", category: "other" as const }))
+  );
+  assert.equal(mergeEntries(many).length, IMPORT_LIMITS.maxTotalEntries);
+});
+
+const page = (q: string, a: string) => `<h3>${q}</h3><p>${a}</p><h3>${q} again?</h3><p>${a}</p><h3>${q} once more?</h3><p>${a}</p>`;
+
+test("importFromUrls: pages are tagged with their source, failures are listed, order is kept", async () => {
+  const { entries, failures } = await importFromUrls(
+    ["https://camp.example/faq", "https://camp.example/blocked", "https://camp.example/empty", "https://camp.example/health"],
+    async (url) => {
+      if (url.endsWith("/blocked")) throw new ImportBlockedError();
+      if (url.endsWith("/empty")) return "<p>Nothing here.</p>";
+      if (url.endsWith("/health")) return page("Who is the nurse?", "A registered nurse lives on site.");
+      return page("What time is pickup?", "Pickup is at 4:30 PM.");
+    }
+  );
+  assert.equal(entries.length, 6);
+  assert.equal(entries[0].title, "What time is pickup?");
+  assert.equal(entries[0].source, "https://camp.example/faq");
+  assert.equal(entries[3].source, "https://camp.example/health");
+  assert.deepEqual(
+    failures.map((f) => [f.url, f.blocked]),
+    [["https://camp.example/blocked", true], ["https://camp.example/empty", false]]
+  );
+});
+
+test("importFromUrls: one slow page doesn't stall the rest, and the overall limit holds", async () => {
+  const timeouts: number[] = [];
+  const started = Date.now();
+  const { entries, failures } = await importFromUrls(
+    ["https://camp.example/slow", "https://camp.example/a", "https://camp.example/b", "https://camp.example/c"],
+    (url, timeoutMs) => {
+      timeouts.push(timeoutMs);
+      if (url.endsWith("/slow")) {
+        // Behaves like fetchFaqPage: gives up when its time runs out.
+        return new Promise((_, reject) => setTimeout(() => reject(new ImportError("That page took too long to load.")), timeoutMs));
+      }
+      return Promise.resolve(page(`Is there question ${url.slice(-1)}?`, "An answer long enough to keep."));
+    },
+    { overallTimeoutMs: 400, concurrency: 2 }
+  );
+  assert.ok(Date.now() - started < 1_000, "finished within the overall limit");
+  assert.equal(entries.length, 9, "the three quick pages all imported");
+  assert.deepEqual(failures.map((f) => f.url), ["https://camp.example/slow"]);
+  assert.ok(timeouts.every((t) => t <= 400), "no page is given more than the time left");
+});
+
+test("importFromUrls: pages not started before the deadline are reported, not fetched", async () => {
+  let clock = 0;
+  const fetched: string[] = [];
+  const { failures } = await importFromUrls(
+    ["https://camp.example/1", "https://camp.example/2"],
+    async (url) => {
+      fetched.push(url);
+      clock += 30_000; // this page used up all the time
+      return page("A question", "An answer.");
+    },
+    { overallTimeoutMs: 20_000, concurrency: 1, now: () => clock }
+  );
+  assert.deepEqual(fetched, ["https://camp.example/1"]);
+  assert.equal(failures.length, 1);
+  assert.match(failures[0].error, /ran out of time/);
+});
+
+test("the save step accepts every entry a multi-page preview can show (Codex, #38)", () => {
+  assert.equal(reviewedCount("150"), IMPORT_LIMITS.maxTotalEntries);
+  assert.equal(reviewedCount("90"), 90);
+  assert.equal(reviewedCount("9999"), IMPORT_LIMITS.maxTotalEntries);
+  assert.equal(reviewedCount("abc"), 0);
+  assert.equal(reviewedCount("-3"), 0);
+  assert.ok(IMPORT_LIMITS.maxTotalEntries > IMPORT_LIMITS.maxEntries);
 });

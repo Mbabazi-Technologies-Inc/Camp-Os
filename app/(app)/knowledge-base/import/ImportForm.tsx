@@ -20,10 +20,10 @@ export function ImportForm({ exampleUrl }: { exampleUrl: string }) {
         <form action={preview} className="space-y-3">
           <div>
             <Label htmlFor="url">Your FAQ page</Label>
-            <Input
+            <Textarea
               id="url"
               name="url"
-              type="text"
+              rows={2}
               inputMode="url"
               autoComplete="url"
               defaultValue={previewState.sourceUrl ?? ""}
@@ -32,12 +32,28 @@ export function ImportForm({ exampleUrl }: { exampleUrl: string }) {
               required
             />
             <p className="mt-1.5 text-sm text-muted">
-              Paste the public page where your camp answers parents&apos; questions. You&apos;ll check
-              every entry before anything is saved.
+              Paste the public page where your camp answers parents&apos; questions. If your answers
+              are spread over several pages (health, fees, what to bring), put one address per line,
+              up to 10. You&apos;ll check every entry before anything is saved.
             </p>
           </div>
           {previewState.error && !previewState.blocked ? (
             <p className="text-sm text-danger">{previewState.error}</p>
+          ) : null}
+          {previewState.failures?.length ? (
+            <div className="text-sm">
+              <p className="font-medium text-foreground">
+                {previewState.failures.length === 1 ? "1 page" : `${previewState.failures.length} pages`} couldn&apos;t
+                be read:
+              </p>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-muted" aria-label="Pages we couldn't read">
+                {previewState.failures.map((failure) => (
+                  <li key={failure.url}>
+                    <span className="break-all">{failure.url}</span>: {failure.error}
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
           <SubmitButton pendingText="Reading the page..." className="w-full sm:w-auto">
             Find questions
@@ -128,6 +144,9 @@ export function ImportForm({ exampleUrl }: { exampleUrl: string }) {
                 <Label htmlFor={`content-${i}`}>Details</Label>
                 <Textarea id={`content-${i}`} name={`content-${i}`} rows={3} defaultValue={entry.content} />
               </div>
+              {entry.source ? (
+                <p className="break-all text-xs text-muted">From {entry.source}</p>
+              ) : null}
             </Card>
           ))}
           {review === saveState && saveState.error ? (
