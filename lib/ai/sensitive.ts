@@ -237,6 +237,24 @@ export function passesLuhn(digits: string): boolean {
 }
 
 /**
+ * An IBAN as written ("GB82 WEST 1234 5698 7654 32"): two letters, two check
+ * digits, then 11 to 30 letters or digits, spaces allowed, passing mod-97.
+ */
+export function containsIban(text: string): boolean {
+  for (const m of text.matchAll(/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30}\b/g)) {
+    const iban = m[0].replace(/ /g, "");
+    const rearranged = iban.slice(4) + iban.slice(0, 4);
+    let remainder = 0;
+    for (const ch of rearranged) {
+      const value = /\d/.test(ch) ? ch : String(ch.charCodeAt(0) - 55);
+      for (const digit of value) remainder = (remainder * 10 + Number(digit)) % 97;
+    }
+    if (remainder === 1) return true;
+  }
+  return false;
+}
+
+/**
  * True when a run of digits contains a card number. The run may be split by
  * spaces or dashes and may carry other digits next to it, e.g. an expiry
  * ("4111 1111 1111 1111 12/28") or a reference number, so every span of whole
@@ -405,7 +423,7 @@ const CONTAINER_AFTER_VOLUME =
 const UNIT_COUNT = /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half)(\s|-)?units?\b/i;
 
 /** "pack/bring/need … a teaspoon" or "a teaspoon for meals/eating": cutlery. */
-const UTENSIL_BEFORE = /\b(pack|packing|bring|bringing|need|needs|buy|borrow|lend|forgot|lost)\s+(\w+\s+){0,2}$/i;
+const UTENSIL_BEFORE = /\b(pack|packing|bring|bringing|buy|borrow|lend|forgot|lost)\s+(\w+\s+){0,2}$/i;
 const UTENSIL_AFTER = /^\s*(for|to)\s+(meals?|eating|lunch|breakfast|dinner|snacks?|camp|cooking|baking|the kitchen|the bake sale)\b/i;
 /** "two tablespoons of sugar": a food measure. */
 const FOOD_AFTER =
@@ -434,6 +452,10 @@ function containsDose(text: string): boolean {
       const after = text.slice(start + m[0].length, start + m[0].length + 40);
       const utensil = UTENSIL_BEFORE.test(before) || UTENSIL_AFTER.test(after);
       const food = FOOD_AFTER.test(after);
+      // "a teaspoon of amoxicillin" names what is measured; unless that is a
+      // food, it is a dose whatever comes before it.
+      const measuresSomething = /^\s*of\s+\S/i.test(after);
+      if (measuresSomething && !food) return true;
       if (!utensil && !food) return true;
     }
   }
@@ -509,7 +531,7 @@ export function scanEmail(input: {
   // words alone ("What is the camp's bank account number for the deposit?",
   // "Do you store the card number?") are a payment-procedure question: tier 1
   // only when a clause states them or a number comes with them.
-  if (containsCardNumber(text)) add("payment", true);
+  if (containsCardNumber(text) || containsIban(text)) add("payment", true);
   else if (BANKING_PATTERNS.some((re) => re.test(text))) {
     add("payment", hasStatementAbout(statementText, BANKING_PATTERNS) || bankingNumberSupplied(text));
   }

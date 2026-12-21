@@ -162,6 +162,8 @@ test("banking details stay tier 1 when stated or given with a number", () => {
     "The CVV is 1999.",
     "My debit card PIN is 8426.",
     "PIN: 8 4 2 6",
+    "Can you refund to IBAN GB82 WEST 12 34 56 98 76 54 32?",
+    "Refund to GB82WEST12345698765432 please.",
     "Can you charge the card on file with CVV2 123?",
     "My account number is 1234567.",
     "Our account no. is 00412 77.",
@@ -449,6 +451,8 @@ test("answering questions is not asking one; food spoons aren't doses", () => {
   );
   assert.ok(scanForSensitiveContent("Half a teaspoon of the syrup after lunch.").sensitive);
   assert.ok(scanForSensitiveContent("My son takes 1 tsp of amoxicillin with meals.").sensitive);
+  assert.ok(scanForSensitiveContent("My son needs a teaspoon of amoxicillin at bedtime.").sensitive);
+  assert.ok(scanForSensitiveContent("Please bring a teaspoon of the cough mixture.").sensitive);
   assert.ok(scanForSensitiveContent("Give 2 tsp of the pink one with breakfast.").sensitive);
   assert.equal(scanForSensitiveContent("I have a quick question about allergies at meals.").sensitive, false);
 });
