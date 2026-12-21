@@ -240,16 +240,24 @@ export function passesLuhn(digits: string): boolean {
  * An IBAN as written ("GB82 WEST 1234 5698 7654 32"): two letters, two check
  * digits, then 11 to 30 letters or digits, spaces allowed, passing mod-97.
  */
+function ibanChecksumOk(iban: string): boolean {
+  const rearranged = iban.slice(4) + iban.slice(0, 4);
+  let remainder = 0;
+  for (const ch of rearranged) {
+    const value = /\d/.test(ch) ? ch : String(ch.charCodeAt(0) - 55);
+    for (const digit of value) remainder = (remainder * 10 + Number(digit)) % 97;
+  }
+  return remainder === 1;
+}
+
 export function containsIban(text: string): boolean {
-  for (const m of text.matchAll(/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30}\b/g)) {
-    const iban = m[0].replace(/ /g, "");
-    const rearranged = iban.slice(4) + iban.slice(0, 4);
-    let remainder = 0;
-    for (const ch of rearranged) {
-      const value = /\d/.test(ch) ? ch : String(ch.charCodeAt(0) - 55);
-      for (const digit of value) remainder = (remainder * 10 + Number(digit)) % 97;
+  // The candidate may run on into following words ("... 54 32 GBP"), so every
+  // length from 15 to 34 characters is checksum-tested from the start.
+  for (const m of text.matchAll(/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,40}/g)) {
+    const compact = m[0].replace(/ /g, "");
+    for (let length = 15; length <= Math.min(34, compact.length); length++) {
+      if (ibanChecksumOk(compact.slice(0, length))) return true;
     }
-    if (remainder === 1) return true;
   }
   return false;
 }
@@ -353,7 +361,29 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
     // okay?" can't pass on the strength of its last part. Commas are not split
     // on, so a list of topics in one question stays one question.
     const clauses = sentence.split(/[;:]\s*/).map((c) => c.trim()).filter(Boolean);
-    return clauses.some((clause) => patterns.some((re) => re.test(clause)) && !isQuestionLike(clause, asks, patterns));
+    return clauses.some((clause) => {
+      if (!patterns.some((re) => re.test(clause))) return false;
+      if (!isQuestionLike(clause, asks, patterns)) return true;
+      // A sentence that doesn't end in "?" can open like a question and then
+      // state something: "How is medication stored, severe peanut allergy
+      // confirmed." Each later comma or dash part that mentions the topic must
+      // itself read as a question.
+      // This only applies to a question-shaped opener ("How is…"), not to an
+      // asking phrase that covers a list ("I'm wondering whether you handle
+      // allergies, medications and inhalers"), and a list item ("medication",
+      // "and injuries handled at camp") is not a statement.
+      const askingPhraseCovers =
+        (QUESTION_SIGNALS.test(clause) || POLICY_REQUEST.test(clause)) && !topicStatedBeforeAsking(clause, patterns);
+      if (asks || askingPhraseCovers) return false;
+      const parts = clause.split(/,\s+|\s+[–—-]\s+/).slice(1);
+      return parts.some(
+        (part) =>
+          patterns.some((re) => re.test(part)) &&
+          !/^(and|or|plus|as well as|also)\b/i.test(part) &&
+          part.split(/\s+/).length >= 3 &&
+          !isQuestionLike(part, false, patterns)
+      );
+    });
   });
 }
 
@@ -395,7 +425,7 @@ const CODE_LABEL_BEFORE = new RegExp(
 
 /** A dose ("10mg", "2 puffs") is always someone's own medical detail. */
 const DOSAGE_PATTERN =
-  /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half)(\s|-)?(mg|mcg|µg|milligrams?|micrograms?|iu|puffs?|pills?|capsules?)\b/i;
+  /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half|a|an)(\s|-)?(mg|mcg|µg|milligrams?|micrograms?|iu|puffs?|pills?|capsules?)\b/i;
 /**
  * "Tablet" is also a device ("Can my child bring one tablet to camp?"). A
  * tablet count is a dose unless the email is plainly about devices and has no
