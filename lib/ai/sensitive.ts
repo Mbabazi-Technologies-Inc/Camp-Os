@@ -266,7 +266,9 @@ function containsCardNumber(text: string): boolean {
 
 /** Words that mark a sentence as asking something rather than telling something. */
 const QUESTION_SIGNALS =
-  /\b(questions?|whether|wondering|curious|inquir\w*|enquir\w*|(like|want|wanted|need|needed)\s+to\s+(know|ask|find out|check|confirm|understand))\b/i;
+  /\b(((a|an|one|my|our|quick|few|some|couple of|general|small|simple|follow-up)\s+)+questions?|questions?\s+(about|on|regarding|re|for|is|are)|whether|wondering|curious|inquir\w*|enquir\w*|(like|want|wanted|need|needed)\s+to\s+(know|ask|find out|check|confirm|understand))\b/i;
+// "question" counts only as asking ("a quick question about...", "my question
+// is..."); answering ("In response to your questions, ...") is a statement.
 /**
  * "Policy" alone doesn't make a clause a question ("The camper has asthma and
  * the medication policy allows inhalers." is a disclosure). It counts only
@@ -395,12 +397,15 @@ const DEVICE_CONTEXT =
  * Unknown cases stay tier 1, since drug names can't be listed.
  */
 const VOLUME_PATTERN = /\b\d+(\.\d+)?(\s|-)?(ml|cc|millilit(er|re)s?)\b/gi;
-const DOSE_CONTEXT = /\b(dose|doses|dosage|syrup|liquid medicine|teaspoons?|tsp|twice a day|once a day|daily|every \d+ hours)\b/i;
+const DOSE_CONTEXT = /\b(dose|doses|dosage|syrup|liquid medicine|twice a day|once a day|daily|every \d+ hours)\b/i;
 const CONTAINER_AFTER_VOLUME =
   /^\s*(\w+\s+){0,2}(bottles?|water|drinks?|sunscreen|sunblock|shampoo|conditioner|soap|lotion|bug spray|insect repellent|toiletr(y|ies)|containers?|thermos|flask|cup|jug)\b/i;
 
 /** "Two units" is a dose only next to medical context ("4 units of insulin"). */
 const UNIT_COUNT = /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half)(\s|-)?units?\b/i;
+
+const FOOD_OR_UTENSIL_CONTEXT =
+  /\b(pack|packing|bring|meals?|cutlery|utensils?|forks?|knives|plates?|bowls?|sugar|salt|flour|butter|oil|baking|bake|recipes?|cook\w*|kitchen|cereal|coffee|tea|jam|sauce|vanilla|cinnamon|snacks?|lunch box)\b/i;
 
 /** Spoon measures ("1 tsp", "half a teaspoon", "2 tbsp") are liquid-medicine doses. */
 const SPOON_DOSE =
@@ -408,7 +413,15 @@ const SPOON_DOSE =
 
 function containsDose(text: string): boolean {
   if (DOSAGE_PATTERN.test(text)) return true;
-  if (SPOON_DOSE.test(text)) return true;
+  if (SPOON_DOSE.test(text)) {
+    // A spoon is a dose unless its sentence is about food or cutlery and the
+    // email has no medical context ("pack a teaspoon for meals", "two
+    // tablespoons of sugar for the bake sale").
+    const medical = DOSE_CONTEXT.test(text) || MEDICAL_PATTERNS.some((re) => re.test(text));
+    if (medical) return true;
+    const spoonSentences = text.split(/(?<=[.!?])\s+|\n+/).filter((sentence) => SPOON_DOSE.test(sentence));
+    if (spoonSentences.some((sentence) => !FOOD_OR_UTENSIL_CONTEXT.test(sentence))) return true;
+  }
   if (UNIT_COUNT.test(text) && (DOSE_CONTEXT.test(text) || MEDICAL_PATTERNS.some((re) => re.test(text)))) {
     return true;
   }

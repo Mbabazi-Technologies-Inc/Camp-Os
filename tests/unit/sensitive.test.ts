@@ -438,3 +438,14 @@ test("every security-code label counts a year-shaped value as the code (Codex, P
   }
   assert.equal(scanForSensitiveContent("Do you need the CID for the 2027 deposit?").sensitive, false);
 });
+
+test("answering questions is not asking one; food spoons aren't doses", () => {
+  assert.ok(scanForSensitiveContent("In response to your questions, severe peanut allergy confirmed.").sensitive);
+  assert.equal(scanForSensitiveContent("Do we need to pack a teaspoon for meals?").sensitive, false);
+  assert.equal(
+    scanForSensitiveContent("We will bring two tablespoons of sugar for the camp bake sale.").sensitive,
+    false
+  );
+  assert.ok(scanForSensitiveContent("Half a teaspoon of the syrup after lunch.").sensitive);
+  assert.equal(scanForSensitiveContent("I have a quick question about allergies at meals.").sensitive, false);
+});
