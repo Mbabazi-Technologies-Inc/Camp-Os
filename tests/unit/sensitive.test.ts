@@ -398,6 +398,8 @@ test("hyphenated and spelled-out doses are tier 1", () => {
 test("unit counts are doses only with medical context", () => {
   assert.equal(scanForSensitiveContent("Can we reserve two units for family camp?").sensitive, false);
   assert.ok(scanForSensitiveContent("He takes 4 units of insulin before dinner.").sensitive);
+  assert.ok(scanForSensitiveContent("My son takes 4 units of somatropin each morning.").sensitive);
+  assert.equal(scanForSensitiveContent("Can we book two units of the lodge for family camp?").sensitive, false);
   assert.ok(scanForSensitiveContent("Give two units at breakfast, it's his dose.").sensitive);
 });
 
@@ -466,6 +468,7 @@ test("article-led doses and disclosures after a question opener are tier 1", () 
     "She needs a pill with breakfast.",
     "How is medication stored, severe peanut allergy confirmed.",
     "How is medication stored, severe peanut allergy confirmed?",
+    "How is medication stored, and please note the confirmed peanut allergy.",
   ]) {
     assert.ok(scanForSensitiveContent(text).sensitive, text);
   }

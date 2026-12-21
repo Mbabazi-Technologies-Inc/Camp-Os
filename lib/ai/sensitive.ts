@@ -378,14 +378,18 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
       // This holds whether or not the sentence ends in "?": "How is medication
       // stored, severe peanut allergy confirmed?" still states the allergy.
       if (askingPhraseCovers) return false;
-      const parts = clause.split(/,\s+|\s+[–—-]\s+/).slice(1);
-      return parts.some(
-        (part) =>
-          patterns.some((re) => re.test(part)) &&
-          !/^(and|or|plus|as well as|also)\b/i.test(part) &&
-          part.split(/\s+/).length >= 3 &&
-          !isQuestionLike(part, false, patterns)
-      );
+      const allParts = clause.split(/,\s+|\s+[–—-]\s+/);
+      const isListItem = (part: string) => part.split(/\s+/).length <= 2;
+      return allParts.slice(1).some((part, i) => {
+        if (!patterns.some((re) => re.test(part)) || isQuestionLike(part, false, patterns)) return false;
+        if (isListItem(part)) return false;
+        // "and/or …" ends a list only when the part before it was a list item
+        // ("allergies, medication, and injuries handled at camp"). After a
+        // full clause ("How is medication stored, and please note the
+        // confirmed peanut allergy") it starts a new statement.
+        if (/^(and|or|plus|as well as|also)\b/i.test(part) && isListItem(allParts[i])) return false;
+        return true;
+      });
     });
   });
 }
@@ -453,6 +457,26 @@ const CONTAINER_AFTER_VOLUME =
   /^\s*(\w+\s+){0,2}(bottles?|water|drinks?|sunscreen|sunblock|shampoo|conditioner|soap|lotion|bug spray|insect repellent|toiletr(y|ies)|containers?|thermos|flask|cup|jug)\b/i;
 
 /** "Two units" is a dose only next to medical context ("4 units of insulin"). */
+/**
+ * "takes 4 units of somatropin", "inject 2 units": units given to a person.
+ * "reserve two units for family camp" or "two units of the lodge" are not.
+ */
+function unitAdministered(text: string): boolean {
+  const unitRe = new RegExp(UNIT_COUNT.source, "gi");
+  for (const m of text.matchAll(unitRe)) {
+    const start = m.index ?? 0;
+    const before = text.slice(Math.max(0, start - 30), start);
+    const after = text.slice(start + m[0].length, start + m[0].length + 40);
+    if (/\b(takes?|taking|took|give|gives|given|giving|inject\w*|administer\w*|needs?|needed|dose of|on)\s+(\w+\s+){0,2}$/i.test(before)) {
+      return true;
+    }
+    if (/^\s*of\s+\S/i.test(after) && !/^\s*of\s+(the\s+|our\s+|a\s+)?(cabins?|lodges?|rooms?|housing|accommodation|camp|site|townhouses?|apartments?|condos?|duplex)\b/i.test(after)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 const UNIT_COUNT = /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half)(\s|-)?units?\b/i;
 
 /** "pack/bring/need … a teaspoon" or "a teaspoon for meals/eating": cutlery. */
@@ -492,7 +516,7 @@ function containsDose(text: string): boolean {
       if (!utensil && !food) return true;
     }
   }
-  if (UNIT_COUNT.test(text) && (DOSE_CONTEXT.test(text) || MEDICAL_PATTERNS.some((re) => re.test(text)))) {
+  if (UNIT_COUNT.test(text) && (DOSE_CONTEXT.test(text) || MEDICAL_PATTERNS.some((re) => re.test(text)) || unitAdministered(text))) {
     return true;
   }
   if (TABLET_COUNT.test(text)) {
