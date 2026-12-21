@@ -168,6 +168,7 @@ test("banking details stay tier 1 when stated or given with a number", () => {
     "Can you refund to IBAN gb82 west 12 34 56 98 76 54 32?",
     "Refund to Gb82 West 1234 5698 7654 32 thanks.",
     "My bank account is 12345678.",
+    "Please refund to sort code 12-34-56, account 12-34-56-78.",
     "Please refund to my bank account 12 34 56 78.",
     "Can you charge the card on file with CVV2 123?",
     "My account number is 1234567.",
@@ -390,6 +391,8 @@ test("hyphenated and spelled-out doses are tier 1", () => {
     "She takes 250 micrograms in the morning.",
     "The dose is half a capsule at lunch.",
     "My son takes 5  mg amoxicillin each evening.",
+    "My son takes five millilitres of amoxicillin each evening.",
+    "Give a millilitre of the drops at night.",
     "My son takes 5\u00A0mg amoxicillin each evening.",
     "Give 10\u2009ml of the syrup at night.",
   ]) {

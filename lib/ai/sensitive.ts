@@ -212,6 +212,7 @@ const BANKING_PATTERNS: RegExp[] = [
   /\b(transit|routing|institution)\s+(number|no\.?|#)/i,
   /\biban\b/i,
   /\bswift\s+code\b/i,
+  /\bsort\s*code\b/i,
   new RegExp(`\\b(${SECURITY_CODE_LABELS})\\b`, "i"),
   /\bcard\s+(number|no\.?|#)\b/i,
   // PINs: "debit card PIN", "bank PIN", or "PIN is 8426". Not "safety pin".
@@ -411,7 +412,7 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
  * 12 34 56 78", "CVV 1 2 3", "transit 0-0-1-2-3") are one supplied value.
  */
 const LABEL_THEN_DIGIT_GROUPS = new RegExp(
-  `\\b(${SECURITY_CODE_LABELS}|code|pin|account|acct|transit|institution|routing|iban|card|number|no\\.?|#)\\s*(number|no\\.?|#)?\\s*(is|=|:|-)?\\s*((?:\\d[\\s.\\-]*){3,})`,
+  `\\b(${SECURITY_CODE_LABELS}|sort\\s*code|code|pin|account|acct|transit|institution|routing|iban|card|number|no\\.?|#)\\s*(number|no\\.?|#)?\\s*(is|=|:|-)?\\s*((?:\\d[\\s.\\-]*){3,})`,
   "gi"
 );
 
@@ -457,7 +458,8 @@ const DEVICE_CONTEXT =
  * an unrelated "water bottle" elsewhere can't exempt "5ml amoxicillin".
  * Unknown cases stay tier 1, since drug names can't be listed.
  */
-const VOLUME_PATTERN = /\b\d+(\.\d+)?(\s|-)?(ml|cc|millilit(er|re)s?)\b/gi;
+const VOLUME_PATTERN =
+  /\b(\d+(\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|half an?|half|a|an)(\s|-)?(ml|cc|millilit(er|re)s?)\b/gi;
 const DOSE_CONTEXT = /\b(dose|doses|dosage|syrup|liquid medicine|twice a day|once a day|daily|every \d+ hours)\b/i;
 const CONTAINER_AFTER_VOLUME =
   /^\s*((water|reusable|refillable|insulated|plastic|metal|steel|stainless|travel|sports?|squeeze|drink|drinking|spf\s*\d+)\s+)?(bottles?|sunscreen|sunblock|shampoo|conditioner|soap|lotion|bug spray|insect repellent|toiletr(y|ies)|containers?|thermos|flask|cup|jug|tube|can)\b/i;
