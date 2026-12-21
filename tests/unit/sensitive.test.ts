@@ -167,6 +167,8 @@ test("banking details stay tier 1 when stated or given with a number", () => {
     "Can you refund to IBAN GB82 WEST 12 34 56 98 76 54 32 GBP?",
     "Can you refund to IBAN gb82 west 12 34 56 98 76 54 32?",
     "Refund to Gb82 West 1234 5698 7654 32 thanks.",
+    "My bank account is 12345678.",
+    "Please refund to my bank account 12 34 56 78.",
     "Can you charge the card on file with CVV2 123?",
     "My account number is 1234567.",
     "Our account no. is 00412 77.",
@@ -194,6 +196,7 @@ test("a topic-label subject doesn't turn a policy question into tier 1", () => {
   assert.deepEqual(scan.policyTopics, ["medical"]);
   assert.ok(scanEmail({ subject: "Ava's EpiPen", body: "How is it stored?" }).sensitive);
   assert.ok(scanEmail({ subject: "Cetirizine 10mg", body: "Is this okay?" }).sensitive);
+  assert.ok(scanEmail({ subject: "Confirmed peanut allergy update", body: "Please call the office." }).sensitive);
   assert.ok(scanEmail({ subject: "Allergies: peanuts (anaphylaxis)", body: "Please update the form." }).sensitive);
   assert.ok(scanEmail({ subject: "Severe peanut allergy", body: "Please update the form." }).sensitive);
   assert.equal(scanEmail({ subject: "Re: Allergy policy question", body: "Is the kitchen nut-free?" }).sensitive, false);
@@ -477,4 +480,8 @@ test("article-led doses and disclosures after a question opener are tier 1", () 
   assert.equal(scanForSensitiveContent("How is medication stored at camp").sensitive, false);
   assert.equal(scanForSensitiveContent("How are allergies, medication, and injuries handled at camp?").sensitive, false);
   assert.equal(scanForSensitiveContent("How are allergies, medication, and injuries handled at camp").sensitive, false);
+});
+
+test("mentioning a bank account without a number is not a payment detail", () => {
+  assert.equal(scanForSensitiveContent("Can I pay the deposit from my bank account?").sensitive, false);
 });

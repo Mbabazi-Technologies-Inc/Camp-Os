@@ -554,11 +554,23 @@ const TOPIC_WORDS =
 function isTopicLabel(subject: string): boolean {
   const trimmed = subject.trim().replace(/^(re|fwd?):\s*/i, "");
   if (/[:;]/.test(trimmed)) return false;
+  // A label names a topic; words that state or own something make it a
+  // disclosure ("Confirmed peanut allergy update", "My son's EpiPen").
+  if (/\b(confirmed|diagnosed|severe|has|have|had|is|are|was|my|our|his|her|their)\b/i.test(trimmed)) return false;
   const words = trimmed.split(/\s+/).filter(Boolean);
   return words.length <= 4 && TOPIC_WORDS.test(trimmed);
 }
 
 /** Scan an email's parts. Body-like parts can be any number of strings. */
+/**
+ * "My bank account is 12345678", "refund to my bank account 12 34 56 78": a
+ * bank account named with a supplied number, even without the word "number".
+ * Just mentioning a bank account ("I'll pay from my bank account") is not.
+ */
+function bankAccountSupplied(text: string): boolean {
+  return /\b(bank|chequing|checking|savings|deposit)\s+account\s*(is|=|:|-)?\s*(?:\d[\s.\-]*){3,}/i.test(text);
+}
+
 export function scanForSensitiveContent(...parts: (string | null | undefined)[]): SensitiveScan {
   return scanEmail({ body: parts.filter(Boolean).join("\n") });
 }
@@ -596,7 +608,7 @@ export function scanEmail(input: {
   // words alone ("What is the camp's bank account number for the deposit?",
   // "Do you store the card number?") are a payment-procedure question: tier 1
   // only when a clause states them or a number comes with them.
-  if (containsCardNumber(text) || containsIban(text)) add("payment", true);
+  if (containsCardNumber(text) || containsIban(text) || bankAccountSupplied(text)) add("payment", true);
   else if (BANKING_PATTERNS.some((re) => re.test(text))) {
     add("payment", hasStatementAbout(statementText, BANKING_PATTERNS) || bankingNumberSupplied(text));
   }
