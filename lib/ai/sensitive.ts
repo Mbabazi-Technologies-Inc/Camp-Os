@@ -200,6 +200,9 @@ export function isPersonal(raw: string): boolean {
   );
 }
 
+/** Card security-code labels, shared by the topic, supplied-value and year checks. */
+const SECURITY_CODE_LABELS = "cvv2?|cvc2?|cid|security code";
+
 const BANKING_PATTERNS: RegExp[] = [
   /\b(bank|chequing|checking|savings)\s+account\s+(number|no\.?|#)/i,
   // "account number" on its own is a payment topic; whether a value was
@@ -209,7 +212,7 @@ const BANKING_PATTERNS: RegExp[] = [
   /\b(transit|routing|institution)\s+(number|no\.?|#)/i,
   /\biban\b/i,
   /\bswift\s+code\b/i,
-  /\b(cvv2?|cvc2?|cid|security code)\b/i,
+  new RegExp(`\\b(${SECURITY_CODE_LABELS})\\b`, "i"),
   /\bcard\s+(number|no\.?|#)\b/i,
   // PINs: "debit card PIN", "bank PIN", or "PIN is 8426". Not "safety pin".
   /\b(debit|credit|bank|banking|card|atm)\s+(card\s+)?pins?\b/i,
@@ -291,13 +294,31 @@ const INTERROGATIVE_START =
 const WH_QUESTION_START =
   /^\W*(hi|hello|hey|dear|thanks|also|and|but|so|just|or)?[\s,]*((regarding|about|concerning|re|on)\s+[^,?]{1,40},\s*)?(how|what|when|where|why|which|who)\s+(is|are|was|were|do|does|did|can|could|will|would|should|shall|may|might|happens|much|many|long|often)\b/i;
 
-function isQuestionLike(clause: string, sentenceAsks: boolean): boolean {
-  return (
-    QUESTION_SIGNALS.test(clause) ||
-    POLICY_REQUEST.test(clause) ||
-    WH_QUESTION_START.test(clause) ||
-    (sentenceAsks && INTERROGATIVE_START.test(clause))
+/** Openers that introduce a topic rather than state a detail: "Regarding allergies, …". */
+const TOPIC_INTRO = /^\W*(regarding|about|concerning|re|on|as for|as to|with regard to|in terms of)\b/i;
+
+/**
+ * True when a topic is stated in an earlier comma or dash part of the clause,
+ * before the asking word: "Severe peanut allergy, wondering if meals can be
+ * accommodated." states the allergy and then asks, so it is a disclosure. The
+ * part holding the asking word itself ("any allergy questions") still asks,
+ * and a part that only introduces the topic ("Regarding allergies, I'd like to
+ * know…") doesn't state anything.
+ */
+function topicStatedBeforeAsking(clause: string, patterns: RegExp[]): boolean {
+  const signals = [QUESTION_SIGNALS.exec(clause)?.index, POLICY_REQUEST.exec(clause)?.index].filter(
+    (i): i is number => i !== undefined
   );
+  if (signals.length === 0) return false;
+  const parts = clause.slice(0, Math.min(...signals)).split(/\s*(?:,|\s[-\u2013\u2014]\s)\s*/);
+  parts.pop(); // the part the asking word belongs to
+  return parts.some((part) => !TOPIC_INTRO.test(part) && patterns.some((re) => re.test(part)));
+}
+
+function isQuestionLike(clause: string, sentenceAsks: boolean, patterns: RegExp[]): boolean {
+  if (WH_QUESTION_START.test(clause) || (sentenceAsks && INTERROGATIVE_START.test(clause))) return true;
+  if (!QUESTION_SIGNALS.test(clause) && !POLICY_REQUEST.test(clause)) return false;
+  return !topicStatedBeforeAsking(clause, patterns);
 }
 
 /** True when some clause mentions the topic without asking about it. */
@@ -312,7 +333,7 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
     // okay?" can't pass on the strength of its last part. Commas are not split
     // on, so a list of topics in one question stays one question.
     const clauses = sentence.split(/[;:]\s*/).map((c) => c.trim()).filter(Boolean);
-    return clauses.some((clause) => patterns.some((re) => re.test(clause)) && !isQuestionLike(clause, asks));
+    return clauses.some((clause) => patterns.some((re) => re.test(clause)) && !isQuestionLike(clause, asks, patterns));
   });
 }
 
@@ -326,8 +347,10 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
  * Digits written in short groups right after a banking label ("account number
  * 12 34 56 78", "CVV 1 2 3", "transit 0-0-1-2-3") are one supplied value.
  */
-const LABEL_THEN_DIGIT_GROUPS =
-  /\b(cvv2?|cvc|security code|code|pin|account|acct|transit|institution|routing|iban|card|number|no\.?|#)\s*(number|no\.?|#)?\s*(is|=|:|-)?\s*((?:\d[\s.\-]*){3,})/gi;
+const LABEL_THEN_DIGIT_GROUPS = new RegExp(
+  `\\b(${SECURITY_CODE_LABELS}|code|pin|account|acct|transit|institution|routing|iban|card|number|no\\.?|#)\\s*(number|no\\.?|#)?\\s*(is|=|:|-)?\\s*((?:\\d[\\s.\\-]*){3,})`,
+  "gi"
+);
 
 function bankingNumberSupplied(text: string): boolean {
   for (const match of text.matchAll(LABEL_THEN_DIGIT_GROUPS)) {
@@ -345,8 +368,10 @@ function bankingNumberSupplied(text: string): boolean {
   return false;
 }
 
-const CODE_LABEL_BEFORE =
-  /\b(cvv|cvc|cvv2|security code|code|pin|account|acct|transit|institution|routing|card|number|no\.?|#)\s*(is|=|:|-)?\s*$/i;
+const CODE_LABEL_BEFORE = new RegExp(
+  `\\b(${SECURITY_CODE_LABELS}|code|pin|account|acct|transit|institution|routing|card|number|no\\.?|#)\\s*(is|=|:|-)?\\s*$`,
+  "i"
+);
 
 /** A dose ("10mg", "2 puffs") is always someone's own medical detail. */
 const DOSAGE_PATTERN =

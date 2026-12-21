@@ -405,3 +405,36 @@ test("spoon measures are doses", () => {
     assert.ok(scanForSensitiveContent(text).sensitive, text);
   }
 });
+
+test("a disclosure stated before an asking word stays tier 1 (Codex, PR #21)", () => {
+  for (const text of [
+    "Severe peanut allergy, wondering if meals can be accommodated.",
+    "Peanut allergy, curious about the menu.",
+    "Type 1 diabetes \u2013 I'd like to know who checks the pump at night.",
+    "Asthma, please send your medication policy.",
+  ]) {
+    assert.deepEqual(scanForSensitiveContent(text).kinds, ["medical"], text);
+  }
+  // Questions that only name the topic, or introduce it, stay tier 2.
+  for (const text of [
+    "Regarding allergies, I'd like to know how meals work.",
+    "Any allergy questions, who should we contact?",
+    "I'm wondering whether you handle allergies, medications and inhalers.",
+    "About medication, wondering how it is stored.",
+  ]) {
+    const scan = scanForSensitiveContent(text);
+    assert.equal(scan.sensitive, false, text);
+    assert.deepEqual(scan.policyTopics, ["medical"], text);
+  }
+});
+
+test("every security-code label counts a year-shaped value as the code (Codex, PR #21)", () => {
+  for (const text of [
+    "Can you charge the card on file with CID 2027?",
+    "CVC2: 1999, please use it for the balance.",
+    "Charge it with cvc2 2026.",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).kinds.includes("payment"), text);
+  }
+  assert.equal(scanForSensitiveContent("Do you need the CID for the 2027 deposit?").sensitive, false);
+});
