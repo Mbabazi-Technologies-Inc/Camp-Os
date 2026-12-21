@@ -15,7 +15,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 async function fetchKnowledgeBase(supabase: Supabase, campId: string) {
   const { data } = await supabase
     .from("knowledge_base")
-    .select("category, title, content")
+    .select("id, category, title, content")
     .eq("camp_id", campId)
     .order("updated_at", { ascending: false });
   return data ?? [];
@@ -36,6 +36,7 @@ function analysisFields(analysis: EmailAnalysis) {
     edited_draft: analysis.draft,
     suggested_task_title: analysis.suggested_task?.title ?? null,
     suggested_task_due: analysis.suggested_task?.due_date ?? null,
+    ai_sources: analysis.sources,
   };
 }
 

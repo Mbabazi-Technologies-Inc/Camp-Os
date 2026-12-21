@@ -210,6 +210,7 @@ const COLUMN_DEFAULTS: Record<string, DemoRow> = {
     suggested_task_title: null,
     suggested_task_due: null,
     suggested_task_accepted: false,
+    ai_sources: null,
     status: "pending",
   },
   gmail_accounts: { last_synced_at: null, connected_by: null },

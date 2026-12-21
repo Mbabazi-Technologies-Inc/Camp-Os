@@ -15,6 +15,7 @@ import { ConfirmButton } from "@/components/ui/ConfirmButton";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { EmailDraftEditor } from "@/components/email/EmailDraftEditor";
 import { RegenerateForm } from "@/components/email/RegenerateForm";
+import { DraftSources } from "@/components/email/DraftSources";
 import { formatDueDate, formatRelativeTime } from "@/lib/dates";
 import { initials } from "@/lib/initials";
 import {
@@ -171,6 +172,7 @@ export default async function EmailDraftPage({
               saveAction={saveWithId}
               isGmail={draft.source === "gmail"}
             />
+            <DraftSources sources={draft.ai_sources} />
           </Card>
 
           <Card className="p-4 mb-4">
@@ -186,6 +188,7 @@ export default async function EmailDraftPage({
           <p className="text-sm text-foreground whitespace-pre-wrap">
             {draft.edited_draft ?? draft.ai_draft}
           </p>
+          <DraftSources sources={draft.ai_sources} />
         </Card>
       )}
 

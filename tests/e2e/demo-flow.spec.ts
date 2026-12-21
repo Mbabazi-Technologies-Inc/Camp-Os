@@ -31,3 +31,23 @@ test("demo: paste an email, get a draft, approve it", async ({ page }) => {
   await approve.click();
   await expect(page).toHaveURL(/\/email-assistant(\?.*)?$/);
 });
+
+test("demo: a draft shows which camp answer it is based on (#37)", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Explore the demo" }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+
+  await page.goto("/email-assistant/new");
+  await page.locator('[name="original_email"]').fill("Hello, what is the daily pickup window, and where should we wait?");
+  await page.getByRole("button", { name: /Categorize/ }).click();
+  await expect(page).toHaveURL(/\/email-assistant\/(?!new\b)[^/?]+$/);
+  const sources = page.getByTestId("draft-sources");
+  await expect(sources).toContainText("Based on:");
+  await expect(sources.getByRole("link", { name: "Daily pickup window" })).toHaveAttribute("href", "/knowledge-base/demo-kb-1");
+
+  await page.goto("/email-assistant/new");
+  await page.locator('[name="original_email"]').fill("Do you sell hoodies with the logo on them?");
+  await page.getByRole("button", { name: /Categorize/ }).click();
+  await expect(page).toHaveURL(/\/email-assistant\/(?!new\b)[^/?]+$/);
+  await expect(page.getByTestId("draft-sources")).toContainText("No camp answer found");
+});
