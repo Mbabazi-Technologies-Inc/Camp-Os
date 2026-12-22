@@ -571,3 +571,12 @@ test("a disclosure after \"and\" is checked on its own; bug-spray and tent-patch
   assert.equal(scanForSensitiveContent("Please pack two patches for repairing the tent.").sensitive, false);
   assert.equal(scanForSensitiveContent("How are allergies, medication, and injuries handled at camp?").sensitive, false);
 });
+
+test("a non-medical word elsewhere doesn't exempt a spray or patch dose", () => {
+  for (const text of [
+    "My son uses two sprays of mometasone before applying sunscreen.",
+    "My son wears two patches of fentanyl on his knee.",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).sensitive, text);
+  }
+});

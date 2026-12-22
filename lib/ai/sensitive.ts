@@ -548,14 +548,22 @@ const SPOON_DOSE = new RegExp(
  * sunscreen, tent or clothing repair) and the email has no medical context.
  */
 const SPRAY_OR_PATCH = new RegExp(`(?:${QTY}|\\ba|\\ban)(?:\\s|-)?(?:sprays?|patch(?:es)?)\\b`, "i");
-const NON_MEDICAL_SPRAY_PATCH =
-  /\b(bug|insect|mosquito|tick|repellent|deet|sunscreen|sunblock|deodorant|hair|body spray|tent|tarp|repair\w*|bike|tire|tyre|tube|jacket|clothing|clothes|iron-on|sew|badge|sticker|knee|elbow)\b/i;
+const NON_MEDICAL_SPRAY_PATCH_AFTER =
+  /^\s*(?:(?:of\s+(?:the\s+|their\s+|his\s+|her\s+)?(?:bug|insect|mosquito|tick|repellent|deet|sunscreen|sunblock|deodorant|hair|body|cooking|paint))|(?:for|to)\s+(?:\w+\s+){0,2}(?:repair\w*|fix\w*|mend\w*|tents?|tarps?|bikes?|tires?|tyres?|tubes?|jackets?|clothes|clothing|badges?|sewing|uniforms?))\b/i;
 
 function containsDose(text: string): boolean {
   if (SPRAY_OR_PATCH.test(text)) {
     const medicalContext = DOSE_CONTEXT.test(text) || MEDICAL_PATTERNS.some((re) => re.test(text));
-    const sentences = text.split(/(?<=[.!?])\s+|\n+/).filter((sentence) => SPRAY_OR_PATCH.test(sentence));
-    if (medicalContext || sentences.some((sentence) => !NON_MEDICAL_SPRAY_PATCH.test(sentence))) return true;
+    if (medicalContext) return true;
+    // Judged per spray/patch from the words right after it: what is counted
+    // ("of bug spray", "of sunscreen") or what it is for ("for repairing the
+    // tent"). A non-medical word elsewhere ("before applying sunscreen", "on
+    // his knee") doesn't exempt "two sprays of mometasone".
+    const re = new RegExp(SPRAY_OR_PATCH.source, "gi");
+    for (const m of text.matchAll(re)) {
+      const after = text.slice((m.index ?? 0) + m[0].length, (m.index ?? 0) + m[0].length + 50);
+      if (!NON_MEDICAL_SPRAY_PATCH_AFTER.test(after)) return true;
+    }
   }
   if (DOSAGE_PATTERN.test(text)) return true;
   if (SPOON_DOSE.test(text)) {
