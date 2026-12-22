@@ -561,3 +561,13 @@ test("drop doses and disclosures joined after a policy request by \"and\" are ti
     false
   );
 });
+
+test("a disclosure after \"and\" is checked on its own; bug-spray and tent-patch counts aren't doses", () => {
+  assert.ok(
+    scanForSensitiveContent("Please share your medication policy and severe peanut allergy confirmed.").sensitive
+  );
+  assert.ok(scanForSensitiveContent("She uses two sprays of her nasal spray at night.").sensitive);
+  assert.equal(scanForSensitiveContent("Can campers bring 2 sprays of bug spray?").sensitive, false);
+  assert.equal(scanForSensitiveContent("Please pack two patches for repairing the tent.").sensitive, false);
+  assert.equal(scanForSensitiveContent("How are allergies, medication, and injuries handled at camp?").sensitive, false);
+});

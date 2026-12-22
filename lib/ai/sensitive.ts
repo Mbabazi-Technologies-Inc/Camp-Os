@@ -387,11 +387,12 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
       // handle allergies, medications and inhalers") but not a stated detail
       // after it ("Please share your medication policy, severe peanut allergy
       // confirmed"), so later parts are still checked.
-      // Also split where "and/but/so" starts a new statement ("Please share
-      // your medication policy and note the confirmed peanut allergy"); a
-      // topic list ("medications and inhalers") is not split.
+      // Also split before every "and/but/so", keeping the word on the part,
+      // so a disclosure joined by "and" ("Please share your medication policy
+      // and severe peanut allergy confirmed") is checked on its own. A topic
+      // list still passes: "medications" / "and inhalers" are bare list items.
       const allParts = clause.split(
-        /,\s+|\s+[–—-]\s+|\s+(?:and|but|so)\s+(?=(?:note|noting|please|also|i|i'd|i'm|we|we'd|he|she|they|my|our|his|her|their)\b)/i
+        /,\s+|\s+[–—-]\s+|\s+(?=(?:and|but|so)\s)/i
       );
       const STATEMENT_VERB =
         /\b(confirmed|diagnosed|has|have|had|is|are|was|were|takes?|took|needs?|uses?|carries|gets?|got|suffers?|note|noted)\b/i;
@@ -477,7 +478,7 @@ const QTY =
 
 /** A dose ("10mg", "2 puffs") is always someone's own medical detail. */
 const DOSAGE_PATTERN = new RegExp(
-  `(?:${QTY}|\\ba|\\ban)(?:\\s|-)?(?:mg|mcg|µg|milligrams?|micrograms?|iu|puffs?|pills?|capsules?|drops?|sprays?|patch(?:es)?|lozenges?|suppositor(?:y|ies))\\b`,
+  `(?:${QTY}|\\ba|\\ban)(?:\\s|-)?(?:mg|mcg|µg|milligrams?|micrograms?|iu|puffs?|pills?|capsules?|drops?|lozenges?|suppositor(?:y|ies))\\b`,
   "i"
 );
 /**
@@ -541,7 +542,21 @@ const SPOON_DOSE = new RegExp(
   "i"
 );
 
+/**
+ * Sprays and patches are doses ("2 sprays of nasal spray", "a nicotine patch")
+ * unless their sentence is plainly about something else (bug spray,
+ * sunscreen, tent or clothing repair) and the email has no medical context.
+ */
+const SPRAY_OR_PATCH = new RegExp(`(?:${QTY}|\\ba|\\ban)(?:\\s|-)?(?:sprays?|patch(?:es)?)\\b`, "i");
+const NON_MEDICAL_SPRAY_PATCH =
+  /\b(bug|insect|mosquito|tick|repellent|deet|sunscreen|sunblock|deodorant|hair|body spray|tent|tarp|repair\w*|bike|tire|tyre|tube|jacket|clothing|clothes|iron-on|sew|badge|sticker|knee|elbow)\b/i;
+
 function containsDose(text: string): boolean {
+  if (SPRAY_OR_PATCH.test(text)) {
+    const medicalContext = DOSE_CONTEXT.test(text) || MEDICAL_PATTERNS.some((re) => re.test(text));
+    const sentences = text.split(/(?<=[.!?])\s+|\n+/).filter((sentence) => SPRAY_OR_PATCH.test(sentence));
+    if (medicalContext || sentences.some((sentence) => !NON_MEDICAL_SPRAY_PATCH.test(sentence))) return true;
+  }
   if (DOSAGE_PATTERN.test(text)) return true;
   if (SPOON_DOSE.test(text)) {
     // A spoon is a dose unless its sentence is about food or cutlery and the
