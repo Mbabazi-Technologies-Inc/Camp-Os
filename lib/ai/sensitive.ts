@@ -405,7 +405,16 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
         // ("allergies, medication, and injuries handled at camp"). After a
         // full clause ("How is medication stored, and please note the
         // confirmed peanut allergy") it starts a new statement.
-        if (/^(and|or|plus|as well as|also)\b/i.test(part) && isListItem(allParts[i])) return false;
+        // The "and/or" part must itself be bare: "allergies, and severe peanut
+        // allergy confirmed" ends with a disclosure, not a list item.
+        if (
+          /^(and|or|plus|as well as|also)\b/i.test(part) &&
+          isListItem(allParts[i]) &&
+          !STATEMENT_VERB.test(part) &&
+          !DISCLOSURE_WORD.test(part)
+        ) {
+          return false;
+        }
         return true;
       });
     });
@@ -448,16 +457,26 @@ const CODE_LABEL_BEFORE = new RegExp(
   "i"
 );
 
+/**
+ * Quantities as parents write them: digits, fractions ("1/2", "½") and number
+ * words up to twenty. A lookbehind instead of \b, so "½" (not a word
+ * character) still starts a match.
+ */
+const QTY =
+  "(?<![\\w/.])(?:\\d+(?:\\.\\d+)?|\\d+\\/\\d+|[½¼¾]|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|half an?|half|a quarter of an?|a quarter|quarter)";
+
 /** A dose ("10mg", "2 puffs") is always someone's own medical detail. */
-const DOSAGE_PATTERN =
-  /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half|a|an)(\s|-)?(mg|mcg|µg|milligrams?|micrograms?|iu|puffs?|pills?|capsules?)\b/i;
+const DOSAGE_PATTERN = new RegExp(
+  `(?:${QTY}|\\ba|\\ban)(?:\\s|-)?(?:mg|mcg|µg|milligrams?|micrograms?|iu|puffs?|pills?|capsules?)\\b`,
+  "i"
+);
 /**
  * "Tablet" is also a device ("Can my child bring one tablet to camp?"). A
  * tablet count is a dose unless the email is plainly about devices and has no
  * medical or dose context. "Two tablets of Advil" and "takes one tablet" stay
  * doses; unknown cases stay tier 1.
  */
-const TABLET_COUNT = /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half|a)\s?tablets?\b/i;
+const TABLET_COUNT = new RegExp(`(?:${QTY}|\\ba)\\s?tablets?\\b`, "i");
 const TABLET_AS_DOSE =
   /\b(tak(e|es|ing|en)|took|give|gives|given|giving|swallow\w*|needs?|needed|prescribed)\s+(\w+\s+){0,2}tablets?\b|\btablets?\s*(\(|of\b|at\b|twice\b|once\b|every\b|with\b|before\b|after\b|each\b|tonight\b|in the morning\b)/i;
 const DEVICE_CONTEXT =
@@ -469,8 +488,7 @@ const DEVICE_CONTEXT =
  * an unrelated "water bottle" elsewhere can't exempt "5ml amoxicillin".
  * Unknown cases stay tier 1, since drug names can't be listed.
  */
-const VOLUME_PATTERN =
-  /\b(\d+(\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|half an?|half|a|an)(\s|-)?(ml|cc|millilit(er|re)s?)\b/gi;
+const VOLUME_PATTERN = new RegExp(`(?:${QTY}|\\ba|\\ban)(?:\\s|-)?(?:ml|cc|millilit(?:er|re)s?)\\b`, "gi");
 const DOSE_CONTEXT = /\b(dose|doses|dosage|syrup|liquid medicine|twice a day|once a day|daily|every \d+ hours)\b/i;
 const CONTAINER_AFTER_VOLUME =
   /^\s*((water|reusable|refillable|insulated|plastic|metal|steel|stainless|travel|sports?|squeeze|drink|drinking|spf\s*\d+)\s+)?(bottles?|sunscreen|sunblock|shampoo|conditioner|soap|lotion|bug spray|insect repellent|toiletr(y|ies)|containers?|thermos|flask|cup|jug|tube|can)\b/i;
@@ -498,7 +516,7 @@ function unitAdministered(text: string): boolean {
   return false;
 }
 
-const UNIT_COUNT = /\b(\d+(\.\d+)?|one|two|three|four|five|six|half an?|half)(\s|-)?units?\b/i;
+const UNIT_COUNT = new RegExp(`${QTY}(?:\\s|-)?units?\\b`, "i");
 
 /** "pack/bring/need … a teaspoon" or "a teaspoon for meals/eating": cutlery. */
 const UTENSIL_BEFORE = /\b(pack|packing|bring|bringing|buy|borrow|lend|forgot|lost)\s+(\w+\s+){0,2}$/i;
@@ -508,8 +526,10 @@ const FOOD_AFTER =
   /^\s*of\s+(\w+\s+)?(sugar|salt|flour|butter|oil|vanilla|cinnamon|cocoa|baking soda|baking powder|jam|honey|peanut butter|milk|water|coffee|tea)\b/i;
 
 /** Spoon measures ("1 tsp", "half a teaspoon", "2 tbsp") are liquid-medicine doses. */
-const SPOON_DOSE =
-  /(\b(\d+(\.\d+)?|one|two|three|four|half an?|half|a|an)|1\/2|½)(\s|-)*(tsp|tsps|teaspoons?|teaspoonfuls?|tbsp|tbsps|tablespoons?)\b/i;
+const SPOON_DOSE = new RegExp(
+  `(?:${QTY}|\\ba|\\ban)(?:\\s|-)*(?:tsp|tsps|teaspoons?|teaspoonfuls?|tbsp|tbsps|tablespoons?)\\b`,
+  "i"
+);
 
 function containsDose(text: string): boolean {
   if (DOSAGE_PATTERN.test(text)) return true;
@@ -550,10 +570,17 @@ function containsDose(text: string): boolean {
     const tabletSentences = sentences.filter((sentence) => TABLET_COUNT.test(sentence));
     if (tabletSentences.some((sentence) => !DEVICE_CONTEXT.test(sentence))) return true;
   }
-  const volumes = [...text.matchAll(VOLUME_PATTERN)];
-  if (volumes.length === 0) return false;
-  if (DOSE_CONTEXT.test(text) || MEDICAL_PATTERNS.some((re) => re.test(text))) return true;
-  return volumes.some((m) => !CONTAINER_AFTER_VOLUME.test(text.slice((m.index ?? 0) + m[0].length)));
+  // A volume is a container ("500 ml water bottle") only when a container word
+  // follows it and its own sentence has no medical or dose context, so an
+  // unrelated "How is medication stored?" can't turn a water bottle into a dose.
+  const sentenceRe = /[^.!?\n]+[.!?]*/g;
+  for (const sentence of text.match(sentenceRe) ?? []) {
+    const volumes = [...sentence.matchAll(VOLUME_PATTERN)];
+    if (volumes.length === 0) continue;
+    if (DOSE_CONTEXT.test(sentence) || MEDICAL_PATTERNS.some((re) => re.test(sentence))) return true;
+    if (volumes.some((m) => !CONTAINER_AFTER_VOLUME.test(sentence.slice((m.index ?? 0) + m[0].length)))) return true;
+  }
+  return false;
 }
 
 const TOPIC_WORDS =

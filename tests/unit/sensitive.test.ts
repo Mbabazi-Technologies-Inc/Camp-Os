@@ -506,3 +506,34 @@ test("short disclosures after an asking phrase are not mistaken for list items",
     assert.equal(scanForSensitiveContent(text).sensitive, false, text);
   }
 });
+
+test("a disclosure after a bare list item is still a disclosure", () => {
+  for (const text of [
+    "How is medication stored, allergies, and severe peanut allergy confirmed?",
+    "How is medication stored, allergies, and my son has asthma.",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).sensitive, text);
+  }
+  assert.equal(scanForSensitiveContent("How are allergies, medication, and injuries handled at camp?").sensitive, false);
+});
+
+test("fractional and word-led quantities are doses", () => {
+  for (const text of [
+    "My son takes ½ pill of amoxicillin at bedtime.",
+    "My son takes 1/2 pill at bedtime.",
+    "My son takes seven puffs of salbutamol before swimming.",
+    "She takes twelve mg every morning.",
+    "Give him a quarter of a teaspoon of the syrup.",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).sensitive, text);
+  }
+});
+
+test("an unrelated medication question doesn't make a water bottle a dose", () => {
+  assert.equal(
+    scanForSensitiveContent("Can campers bring a 500 ml water bottle? How is medication stored?").sensitive,
+    false
+  );
+  assert.ok(scanForSensitiveContent("Can he bring a 100 ml bottle of his insulin? How is medication stored?").sensitive);
+  assert.ok(scanForSensitiveContent("My son takes 5 ml amoxicillin with water.").sensitive);
+});
