@@ -340,7 +340,12 @@ function topicStatedBeforeAsking(clause: string, patterns: RegExp[]): boolean {
     (i): i is number => i !== undefined
   );
   if (signals.length === 0) return false;
-  const parts = clause.slice(0, Math.min(...signals)).split(/\s*(?:,|\s[-\u2013\u2014]\s)\s*/);
+  // Split on commas and dashes, and also where "and/but/so" starts a new
+  // clause ("Severe peanut allergy confirmed and I would like to know…"), so a
+  // disclosure joined to the asking phrase without a comma is still found.
+  const parts = clause
+    .slice(0, Math.min(...signals))
+    .split(/\s*(?:,|\s[-\u2013\u2014]\s)\s*|\s+(?:and|but|so)\s+(?=(?:i|i'd|i'm|we|we'd|please|can|could|would|also|just)\b)/i);
   parts.pop(); // the part the asking word belongs to
   return parts.some((part) => !TOPIC_INTRO.test(part) && patterns.some((re) => re.test(part)));
 }
@@ -478,7 +483,7 @@ const DOSAGE_PATTERN = new RegExp(
  */
 const TABLET_COUNT = new RegExp(`(?:${QTY}|\\ba)\\s?tablets?\\b`, "i");
 const TABLET_AS_DOSE =
-  /\b(tak(e|es|ing|en)|took|give|gives|given|giving|swallow\w*|needs?|needed|prescribed)\s+(\w+\s+){0,2}tablets?\b|\btablets?\s*(\(|of\b|at\b|twice\b|once\b|every\b|with\b|before\b|after\b|each\b|tonight\b|in the morning\b)/i;
+  /\b(tak(e|es|ing|en)|took|give|gives|given|giving|swallow\w*|needs?|needed|prescribed)\s+(\w+\s+){0,2}tablets?\b|\btablets?\s*(\(|of\b|at\b|twice\b|once\b|every\b|with\b|before\b|after\b|each\b|tonight\b|in the morning\b|containing\b|contains\b|for (bed|bedtime|the night|night|his|her|their)\b|at night\b|daily\b)/i;
 const DEVICE_CONTEXT =
   /\b(ipads?|kindles?|e-?readers?|devices?|electronics?|screens?|phones?|smart ?phones?|laptops?|chargers?|games?|gaming|wi-?fi|movies?|apps?|screen time|tech|bring|bringing|pack|packing|charg\w*|play\w*|watch\w*|read\w*)\b/i;
 /**

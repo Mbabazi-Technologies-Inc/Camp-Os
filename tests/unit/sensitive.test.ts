@@ -537,3 +537,14 @@ test("an unrelated medication question doesn't make a water bottle a dose", () =
   assert.ok(scanForSensitiveContent("Can he bring a 100 ml bottle of his insulin? How is medication stored?").sensitive);
   assert.ok(scanForSensitiveContent("My son takes 5 ml amoxicillin with water.").sensitive);
 });
+
+test("a disclosure joined to an asking phrase by \"and\", and a tablet containing a drug, are tier 1", () => {
+  for (const text of [
+    "Severe peanut allergy confirmed and I would like to know how meals are handled.",
+    "My son will bring one tablet containing amoxicillin for bedtime.",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).sensitive, text);
+  }
+  assert.equal(scanForSensitiveContent("Can my child bring one tablet to camp?").sensitive, false);
+  assert.equal(scanForSensitiveContent("I would like to know how meals are handled for allergies.").sensitive, false);
+});
