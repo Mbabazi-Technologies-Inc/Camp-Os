@@ -329,6 +329,12 @@ const WH_QUESTION_START =
   /^\W*(hi|hello|hey|dear|thanks|also|and|but|so|just|or)?[\s,]*((regarding|about|concerning|re|on)\s+[^,?]{1,40},\s*)?(how|what|when|where|why|which|who)\s+(is|are|was|were|do|does|did|can|could|will|would|should|shall|may|might|happens|much|many|long|often)\b/i;
 
 /** Openers that introduce a topic rather than state a detail: "Regarding allergies, …". */
+const STATEMENT_VERB =
+  /\b(confirmed|diagnosed|has|have|had|is|are|was|were|takes?|took|needs?|uses?|carries|gets?|got|suffers?|note|noted)\b/i;
+// Words that describe one child's case, not a topic: "severe peanut allergy
+// here" is a disclosure, however short.
+const DISCLOSURE_WORD =
+  /\b(severe|severely|mild|moderate|life[- ]threatening|anaphyla\w*|confirmed|diagnosed|chronic|known|current|recent|here|below|attached|my|our|his|her|their|mine|ours)\b/i;
 const TOPIC_INTRO = /^\W*(regarding|about|concerning|re|on|as for|as to|with regard to|in terms of)\b/i;
 
 /**
@@ -351,7 +357,14 @@ function topicStatedBeforeAsking(clause: string, patterns: RegExp[]): boolean {
     .slice(0, Math.min(...signals))
     .split(/\s*(?:,|\s[-\u2013\u2014]\s)\s*|\s+(?:and|but|so)\s+(?=(?:i|i'd|i'm|we|we'd|please|can|could|would|also|just)\b)/i);
   parts.pop(); // the part the asking word belongs to
-  return parts.some((part) => !TOPIC_INTRO.test(part) && patterns.some((re) => re.test(part)));
+  // An introduction only exempts a part that names a general topic
+  // ("Regarding allergies"), not one that states a case ("Regarding the
+  // confirmed peanut allergy").
+  return parts.some(
+    (part) =>
+      (!TOPIC_INTRO.test(part) || STATEMENT_VERB.test(part) || DISCLOSURE_WORD.test(part)) &&
+      patterns.some((re) => re.test(part))
+  );
 }
 
 function isQuestionLike(clause: string, sentenceAsks: boolean, patterns: RegExp[]): boolean {
@@ -403,12 +416,6 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
       const allParts = clause.split(
         /,\s+|,(?=[^\s\d])|\s*[()[\]]\s*|\s+[–—-]\s+|\s+(?=(?:and|but|so|because|since|given that|now that)\s)/i
       );
-      const STATEMENT_VERB =
-        /\b(confirmed|diagnosed|has|have|had|is|are|was|were|takes?|took|needs?|uses?|carries|gets?|got|suffers?|note|noted)\b/i;
-      // Words that describe one child's case, not a topic: "severe peanut
-      // allergy here" is a disclosure, however short.
-      const DISCLOSURE_WORD =
-        /\b(severe|severely|mild|moderate|life[- ]threatening|anaphyla\w*|confirmed|diagnosed|chronic|known|current|recent|here|below|attached|my|our|his|her|their|mine|ours)\b/i;
       // A list item is a bare topic: one or two words, or (under an asking
       // phrase) up to four words that actually read as a list ("medications
       // and inhalers"), with no statement verb and no disclosure word.
@@ -427,6 +434,18 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
         // confirmed peanut allergy") it starts a new statement.
         // The "and/or" part must itself be bare: "allergies, and severe peanut
         // allergy confirmed" ends with a disclosure, not a list item.
+        // In a question that opens with a question word and ends in "?" ("How
+        // are allergies and injuries handled at camp?"), a bare "and/or" part
+        // is a second topic of the same question.
+        if (
+          /^(and|or)\b/i.test(part) &&
+          asks &&
+          WH_QUESTION_START.test(clause) &&
+          !STATEMENT_VERB.test(part) &&
+          !DISCLOSURE_WORD.test(part)
+        ) {
+          return false;
+        }
         if (
           /^(and|or|plus|as well as|also)\b/i.test(part) &&
           isListItem(allParts[i]) &&

@@ -645,3 +645,17 @@ test("a medicine-form word between the count and the unit is still a dose", () =
     false
   );
 });
+
+test("a topic introduction that states a case is a disclosure", () => {
+  const text = "Regarding the confirmed peanut allergy, please share your medication policy.";
+  assert.ok(scanForSensitiveContent(text).sensitive, text);
+  const general = "Regarding allergies, please share your medication policy.";
+  assert.equal(scanForSensitiveContent(general).sensitive, false, general);
+});
+
+test("coordinated topics in one question stay a policy question", () => {
+  const text = "How are allergies and injuries handled at camp?";
+  assert.equal(scanForSensitiveContent(text).sensitive, false, text);
+  const disclosure = "How are allergies handled and my son has asthma?";
+  assert.ok(scanForSensitiveContent(disclosure).sensitive, disclosure);
+});
