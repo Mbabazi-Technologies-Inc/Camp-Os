@@ -26,14 +26,16 @@ import {
   ListTodo,
   Plus,
   CheckCircle2,
-  Circle,
   Trees,
   Megaphone,
   MessageSquare,
   AtSign,
   CalendarDays,
 } from "lucide-react";
-import { brand } from "@/lib/brand";
+import { cookies } from "next/headers";
+import { SetupChecklist } from "@/components/home/SetupChecklist";
+import { buildSetupChecklist, SETUP_DISMISS_COOKIE } from "@/lib/setup-checklist";
+import { dismissSetupChecklist } from "@/app/(app)/dashboard/actions";
 
 export const metadata: Metadata = { title: "Today" };
 
@@ -72,11 +74,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     { count: kbCount },
     { count: emailEverCount },
     { data: gmailAccount },
+    { data: approvedDrafts },
     { data: retreatGroups },
     { data: teamToday },
     { data: teamOverdue },
   ] = await Promise.all([
-    supabase.from("camps").select("name").eq("id", campId).maybeSingle(),
+    supabase.from("camps").select("name, created_at, registration_portal_url").eq("id", campId).maybeSingle(),
     supabase
       .from("tasks")
       .select("*")
@@ -126,6 +129,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       .select("id", { count: "exact", head: true })
       .eq("camp_id", campId),
     supabase.from("gmail_accounts").select("email").eq("camp_id", campId).maybeSingle(),
+    // The first approvals, for the setup checklist and its timing.
+    supabase
+      .from("email_drafts")
+      .select("updated_at")
+      .eq("camp_id", campId)
+      .eq("status", "approved")
+      .order("updated_at", { ascending: true })
+      .limit(3),
     supabase
       .from("retreat_groups")
       .select("*")
@@ -207,12 +218,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const caughtUp =
     dueNow.length === 0 && (pendingEmails?.length ?? 0) === 0;
 
-  // Onboarding: shown until the camp has a real name, some knowledge, and
-  // has processed at least one email.
-  const campNamed = Boolean(camp?.name && camp.name !== "My Camp");
-  const hasKnowledge = (kbCount ?? 0) > 0;
-  const processedEmail = (emailEverCount ?? 0) > 0;
-  const onboarding = !(campNamed && hasKnowledge && processedEmail);
+  // First-run setup checklist (directors only): every step ticks itself off
+  // from data, and it stays until it's hidden on this device.
+  const setup = buildSetupChecklist({
+    campName: camp?.name,
+    campCreatedAt: camp?.created_at,
+    registrationPortalUrl: camp?.registration_portal_url,
+    knowledgeCount: kbCount ?? 0,
+    draftCount: emailEverCount ?? 0,
+    approvedAt: (approvedDrafts ?? []).map((d) => d.updated_at),
+  });
+  const setupDismissed = (await cookies()).get(SETUP_DISMISS_COOKIE)?.value === campId;
+  const showSetup = isDirector && !setupDismissed;
 
   // Rule-based morning briefing: the one thing that can't wait.
   const topUrgentEmail = pendingEmails?.find(
@@ -356,61 +373,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         showReviewInbox={Boolean(gmailAccount)}
       />
 
-      {/* Onboarding checklist */}
-      {onboarding && (
-        <Card className="p-4 mb-5">
-          <p className="font-semibold text-foreground mb-1">Set up {brand.name}</p>
-          <p className="text-sm text-muted mb-3">
-            Three quick steps and the AI starts writing replies that sound like your camp.
-          </p>
-          <div className="space-y-2.5">
-            <Link href="/settings" className="flex items-center gap-2.5 group">
-              {campNamed ? (
-                <CheckCircle2 size={19} className="text-primary shrink-0" />
-              ) : (
-                <Circle size={19} className="text-border shrink-0" />
-              )}
-              <span
-                className={`text-sm ${campNamed ? "text-muted line-through" : "text-foreground group-hover:text-primary"}`}
-              >
-                Name your camp in Settings
-              </span>
-            </Link>
-            <div className="flex items-center justify-between gap-2">
-              <Link href="/knowledge-base" className="flex items-center gap-2.5 group min-w-0">
-                {hasKnowledge ? (
-                  <CheckCircle2 size={19} className="text-primary shrink-0" />
-                ) : (
-                  <Circle size={19} className="text-border shrink-0" />
-                )}
-                <span
-                  className={`text-sm ${hasKnowledge ? "text-muted line-through" : "text-foreground group-hover:text-primary"}`}
-                >
-                  Add camp knowledge (rules, pickup times, policies)
-                </span>
-              </Link>
-              {!hasKnowledge && (
-                <form action={addStarterPack} className="shrink-0">
-                  <SubmitButton pendingText="Adding..." variant="secondary">
-                    Add starter pack
-                  </SubmitButton>
-                </form>
-              )}
-            </div>
-            <Link href="/email-assistant/new" className="flex items-center gap-2.5 group">
-              {processedEmail ? (
-                <CheckCircle2 size={19} className="text-primary shrink-0" />
-              ) : (
-                <Circle size={19} className="text-border shrink-0" />
-              )}
-              <span
-                className={`text-sm ${processedEmail ? "text-muted line-through" : "text-foreground group-hover:text-primary"}`}
-              >
-                Run your first email through the assistant
-              </span>
-            </Link>
-          </div>
-        </Card>
+      {showSetup && (
+        <SetupChecklist
+          checklist={setup}
+          dismiss={dismissSetupChecklist}
+          addStarterPack={addStarterPack}
+          showStarterPack={(kbCount ?? 0) === 0}
+        />
       )}
 
       {/* Announcements waiting for my OK come before everything else */}
