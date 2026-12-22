@@ -329,6 +329,7 @@ const WH_QUESTION_START =
   /^\W*(hi|hello|hey|dear|thanks|also|and|but|so|just|or)?[\s,]*((regarding|about|concerning|re|on)\s+[^,?]{1,40},\s*)?(how|what|when|where|why|which|who)\s+(is|are|was|were|do|does|did|can|could|will|would|should|shall|may|might|happens|much|many|long|often)\b/i;
 
 /** Openers that introduce a topic rather than state a detail: "Regarding allergies, …". */
+const SENTENCE_BREAK = /(?<=[.!?])\s+|(?<=[!?])(?=[A-Za-z])|(?<=[a-z]\.)(?=[A-Z])|\n+/;
 const STATEMENT_VERB =
   /\b(confirmed|diagnosed|has|have|had|is|are|was|were|takes?|took|needs?|uses?|carries|gets?|got|suffers?|note|noted)\b/i;
 // Words that describe one child's case, not a topic: "severe peanut allergy
@@ -376,7 +377,10 @@ function isQuestionLike(clause: string, sentenceAsks: boolean, patterns: RegExp[
 /** True when some clause mentions the topic without asking about it. */
 function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
   const sentences = text
-    .split(/(?<=[.!?])\s+|\n+/)
+    // A sentence ends at ".", "!" or "?" followed by a space, or followed
+    // straight by a letter ("stored?Allergies: peanuts"). A "." between digits
+    // ("0.5 g") or before a lowercase letter ("e.g.") is not an end.
+    .split(SENTENCE_BREAK)
     .map((s) => s.trim())
     .filter(Boolean);
   return sentences.some((sentence) => {
@@ -431,7 +435,10 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
       // disclosure. ("their EpiPen" in a question about campers is not.)
       const CASE_MARKER = /\b(confirmed|diagnosed)\b/i;
       const first = allParts[0] ?? "";
-      if (CASE_MARKER.test(first) && patterns.some((re) => re.test(first))) return true;
+      // A question about how such cases are handled ("How do you handle
+      // campers with a confirmed peanut allergy?") describes, not discloses.
+      const questionShaped = asks && (WH_QUESTION_START.test(clause) || INTERROGATIVE_START.test(clause));
+      if (!questionShaped && CASE_MARKER.test(first) && patterns.some((re) => re.test(first))) return true;
       return allParts.slice(1).some((part, i) => {
         if (!patterns.some((re) => re.test(part)) || isQuestionLike(part, false, patterns)) return false;
         if (isListItem(part)) return false;
@@ -675,7 +682,7 @@ function containsDose(text: string): boolean {
     // The device exemption is judged per sentence that mentions a tablet, so
     // an unrelated "Should he bring a water bottle?" can't exempt "My son needs
     // one tablet (amoxicillin) tonight."
-    const sentences = text.split(/(?<=[.!?])\s+|\n+/);
+    const sentences = text.split(SENTENCE_BREAK);
     const tabletSentences = sentences.filter((sentence) => TABLET_COUNT.test(sentence));
     if (tabletSentences.some((sentence) => !DEVICE_CONTEXT.test(sentence))) return true;
   }

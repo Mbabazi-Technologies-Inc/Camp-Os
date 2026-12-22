@@ -677,3 +677,19 @@ test("a case detail inside the request part is a disclosure", () => {
   const general = "Please share your medication policy for campers with allergies.";
   assert.equal(scanForSensitiveContent(general).sensitive, false, general);
 });
+
+test("a sentence break with no space after it still splits", () => {
+  for (const text of ["How is medication stored?Allergies: peanuts.", "How is medication stored.Allergies: peanuts."]) {
+    assert.ok(scanForSensitiveContent(text).sensitive, text);
+  }
+  assert.ok(scanForSensitiveContent("My son takes 0.5 g of levetiracetam each evening.").sensitive);
+});
+
+test("a question about how confirmed or diagnosed cases are handled stays tier 2", () => {
+  for (const text of [
+    "What forms are required for a diagnosed allergy?",
+    "How do you handle campers with a confirmed peanut allergy?",
+  ]) {
+    assert.equal(scanForSensitiveContent(text).sensitive, false, text);
+  }
+});
