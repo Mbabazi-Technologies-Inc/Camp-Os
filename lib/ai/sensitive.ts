@@ -486,8 +486,14 @@ const QTY =
   "(?<![\\w/.])(?:\\d+(?:\\.\\d+)?|\\d+\\/\\d+|[½¼¾]|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|half an?|half|a quarter of an?|a quarter|quarter)";
 
 /** A dose ("10mg", "2 puffs") is always someone's own medical detail. */
+/**
+ * Words that describe a medicine's form and may sit between the count and the
+ * unit: "one extended-release tablet", "two chewable pills", "a 24-hour patch".
+ */
+const DOSE_FORM =
+  "(?:(?:extended|slow|controlled|delayed|immediate|sustained|timed|modified)[- ]release\\s+|(?:chewable|dissolvable|dispersible|orally disintegrating|disintegrating|sublingual|effervescent|enteric[- ]coated|film[- ]coated|coated|scored|gel|liquid|soft|hard|generic|prescription|crushed|half|whole|small|large|low[- ]dose|xr|er|sr|cr|dr|la|odt|\\d+[- ]?(?:hour|hr|mg))\\s+){0,2}";
 const DOSAGE_PATTERN = new RegExp(
-  `(?:${QTY}|\\ba|\\ban)(?:\\s|-)?(?:mg|mcg|µg|milligrams?|micrograms?|iu|puffs?|pills?|capsules?|drops?|lozenges?|suppositor(?:y|ies))\\b`,
+  `(?:${QTY}|\\ba|\\ban)(?:\\s|-)?${DOSE_FORM}(?:mg|mcg|µg|milligrams?|micrograms?|iu|puffs?|pills?|capsules?|drops?|lozenges?|suppositor(?:y|ies))\\b`,
   "i"
 );
 /**
@@ -496,7 +502,7 @@ const DOSAGE_PATTERN = new RegExp(
  * medical or dose context. "Two tablets of Advil" and "takes one tablet" stay
  * doses; unknown cases stay tier 1.
  */
-const TABLET_COUNT = new RegExp(`(?:${QTY}|\\ba)\\s?tablets?\\b`, "i");
+const TABLET_COUNT = new RegExp(`(?:${QTY}|\\ba|\\ban)\\s?${DOSE_FORM}tablets?\\b`, "i");
 const TABLET_AS_DOSE =
   /\b(tak(e|es|ing|en)|took|give|gives|given|giving|swallow\w*|needs?|needed|prescribed)\s+(\w+\s+){0,2}tablets?\b|\btablets?\s*(\(|of\b|at\b|twice\b|once\b|every\b|with\b|before\b|after\b|each\b|tonight\b|in the morning\b|containing\b|contains\b|for (bed|bedtime|the night|night|his|her|their)\b|at night\b|daily\b)/i;
 const DEVICE_CONTEXT =

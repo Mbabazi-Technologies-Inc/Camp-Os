@@ -631,3 +631,17 @@ test("a patch count with a describing word is still a dose", () => {
     assert.equal(scanForSensitiveContent(text).sensitive, false, text);
   }
 });
+
+test("a medicine-form word between the count and the unit is still a dose", () => {
+  for (const text of [
+    "My son takes one extended-release tablet of levetiracetam each evening.",
+    "She takes two chewable tablets with breakfast.",
+    "He swallows an extended-release capsule at bedtime.",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).sensitive, text);
+  }
+  assert.equal(
+    scanForSensitiveContent("Can campers bring one tablet to watch movies on the bus?").sensitive,
+    false
+  );
+});
