@@ -385,8 +385,19 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
       const allParts = clause.split(/,\s+|\s+[–—-]\s+/);
       const STATEMENT_VERB =
         /\b(confirmed|diagnosed|has|have|had|is|are|was|were|takes?|took|needs?|uses?|carries|gets?|got|suffers?|note|noted)\b/i;
-      const isListItem = (part: string) =>
-        part.split(/\s+/).length <= (askingPhraseCovers ? 4 : 2) && !STATEMENT_VERB.test(part);
+      // Words that describe one child's case, not a topic: "severe peanut
+      // allergy here" is a disclosure, however short.
+      const DISCLOSURE_WORD =
+        /\b(severe|severely|mild|moderate|life[- ]threatening|anaphyla\w*|confirmed|diagnosed|chronic|known|current|recent|here|below|attached|my|our|his|her|their|mine|ours)\b/i;
+      // A list item is a bare topic: one or two words, or (under an asking
+      // phrase) up to four words that actually read as a list ("medications
+      // and inhalers"), with no statement verb and no disclosure word.
+      const isListItem = (part: string) => {
+        if (STATEMENT_VERB.test(part) || DISCLOSURE_WORD.test(part)) return false;
+        const words = part.split(/\s+/).length;
+        if (words <= 2) return true;
+        return askingPhraseCovers && words <= 4 && /\b(and|or|plus)\b/i.test(part);
+      };
       return allParts.slice(1).some((part, i) => {
         if (!patterns.some((re) => re.test(part)) || isQuestionLike(part, false, patterns)) return false;
         if (isListItem(part)) return false;

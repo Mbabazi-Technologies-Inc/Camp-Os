@@ -488,3 +488,21 @@ test("article-led doses and disclosures after a question opener are tier 1", () 
 test("mentioning a bank account without a number is not a payment detail", () => {
   assert.equal(scanForSensitiveContent("Can I pay the deposit from my bank account?").sensitive, false);
 });
+
+test("short disclosures after an asking phrase are not mistaken for list items", () => {
+  for (const text of [
+    "Please share your medication policy, severe peanut allergy here.",
+    "Please share your medication policy, severe allergy.",
+    "Could you send the allergy policy, peanut allergy below.",
+    "I'm wondering about your medication policy, her asthma.",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).sensitive, text);
+  }
+  for (const text of [
+    "I'm wondering whether you handle allergies, medications and inhalers.",
+    "Please share your policy on allergies, medication or inhalers.",
+    "How are allergies, medication, and injuries handled at camp?",
+  ]) {
+    assert.equal(scanForSensitiveContent(text).sensitive, false, text);
+  }
+});
