@@ -387,7 +387,12 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
       // handle allergies, medications and inhalers") but not a stated detail
       // after it ("Please share your medication policy, severe peanut allergy
       // confirmed"), so later parts are still checked.
-      const allParts = clause.split(/,\s+|\s+[–—-]\s+/);
+      // Also split where "and/but/so" starts a new statement ("Please share
+      // your medication policy and note the confirmed peanut allergy"); a
+      // topic list ("medications and inhalers") is not split.
+      const allParts = clause.split(
+        /,\s+|\s+[–—-]\s+|\s+(?:and|but|so)\s+(?=(?:note|noting|please|also|i|i'd|i'm|we|we'd|he|she|they|my|our|his|her|their)\b)/i
+      );
       const STATEMENT_VERB =
         /\b(confirmed|diagnosed|has|have|had|is|are|was|were|takes?|took|needs?|uses?|carries|gets?|got|suffers?|note|noted)\b/i;
       // Words that describe one child's case, not a topic: "severe peanut
@@ -472,7 +477,7 @@ const QTY =
 
 /** A dose ("10mg", "2 puffs") is always someone's own medical detail. */
 const DOSAGE_PATTERN = new RegExp(
-  `(?:${QTY}|\\ba|\\ban)(?:\\s|-)?(?:mg|mcg|µg|milligrams?|micrograms?|iu|puffs?|pills?|capsules?)\\b`,
+  `(?:${QTY}|\\ba|\\ban)(?:\\s|-)?(?:mg|mcg|µg|milligrams?|micrograms?|iu|puffs?|pills?|capsules?|drops?|sprays?|patch(?:es)?|lozenges?|suppositor(?:y|ies))\\b`,
   "i"
 );
 /**

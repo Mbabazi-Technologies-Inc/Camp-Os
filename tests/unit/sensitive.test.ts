@@ -548,3 +548,16 @@ test("a disclosure joined to an asking phrase by \"and\", and a tablet containin
   assert.equal(scanForSensitiveContent("Can my child bring one tablet to camp?").sensitive, false);
   assert.equal(scanForSensitiveContent("I would like to know how meals are handled for allergies.").sensitive, false);
 });
+
+test("drop doses and disclosures joined after a policy request by \"and\" are tier 1", () => {
+  for (const text of [
+    "My son takes 2 drops of timolol each morning.",
+    "Please share your medication policy and note the confirmed peanut allergy.",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).sensitive, text);
+  }
+  assert.equal(
+    scanForSensitiveContent("Please share your policy on allergies, medications and inhalers.").sensitive,
+    false
+  );
+});
