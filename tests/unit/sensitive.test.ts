@@ -594,3 +594,23 @@ test("a disclosure after a comma with no space is still checked", () => {
   const text = "Please share your medication policy,severe peanut allergy confirmed.";
   assert.ok(scanForSensitiveContent(text).sensitive, text);
 });
+
+test("a disclosure in brackets after a policy request is still checked", () => {
+  const text = "Please share your medication policy (severe peanut allergy confirmed).";
+  assert.ok(scanForSensitiveContent(text).sensitive, text);
+});
+
+test("a dose in grams is a medical detail, a packing quantity is not", () => {
+  for (const text of [
+    "My son takes 0.5 g of levetiracetam each evening.",
+    "She gets 1 gram twice a day.",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).sensitive, text);
+  }
+  for (const text of [
+    "Can each camper bring 100 grams of trail mix for the hike?",
+    "Please share your medication policy (for example, inhalers or EpiPens).",
+  ]) {
+    assert.equal(scanForSensitiveContent(text).sensitive, false, text);
+  }
+});

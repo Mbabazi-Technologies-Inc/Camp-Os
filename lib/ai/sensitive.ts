@@ -396,9 +396,11 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
       // and severe peanut allergy confirmed") is checked on its own. A topic
       // list still passes: "medications" / "and inhalers" are bare list items.
       // A comma splits even with no space after it ("policy,severe peanut
-      // allergy confirmed"), except between digits ("1,000").
+      // allergy confirmed"), except between digits ("1,000"). Brackets split
+      // too, so "Please share your medication policy (severe peanut allergy
+      // confirmed)" checks the bracketed statement on its own.
       const allParts = clause.split(
-        /,\s+|,(?=[^\s\d])|\s+[–—-]\s+|\s+(?=(?:and|but|so)\s)/i
+        /,\s+|,(?=[^\s\d])|\s*[()[\]]\s*|\s+[–—-]\s+|\s+(?=(?:and|but|so)\s)/i
       );
       const STATEMENT_VERB =
         /\b(confirmed|diagnosed|has|have|had|is|are|was|were|takes?|took|needs?|uses?|carries|gets?|got|suffers?|note|noted)\b/i;
@@ -535,6 +537,28 @@ function unitAdministered(text: string): boolean {
 
 const UNIT_COUNT = new RegExp(`${QTY}(?:\\s|-)?units?\\b`, "i");
 
+/**
+ * Grams are a dose when given to someone ("takes 0.5 g of levetiracetam",
+ * "0.5 g each evening") or next to medical context, not in a packing list
+ * ("100 grams of trail mix").
+ */
+const GRAM_COUNT = new RegExp(`${QTY}(?:\\s|-)?(?:g|gm|grams?)\\b`, "gi");
+function gramDose(text: string): boolean {
+  for (const m of text.matchAll(GRAM_COUNT)) {
+    const start = m.index ?? 0;
+    const before = text.slice(Math.max(0, start - 30), start);
+    const after = text.slice(start + m[0].length, start + m[0].length + 50);
+    if (/\b(takes?|taking|took|give|gives|given|giving|inject\w*|administer\w*|dose of|on)\s+(\w+\s+){0,2}$/i.test(before)) {
+      return true;
+    }
+    if (/^\s*(of\s+\S+\s+)?(each|every|per|a|at|twice|once|three times)\s+(day|days|morning|evening|night|bedtime|dose|meal|meals|hours?|daily)\b/i.test(after)) {
+      return true;
+    }
+    if (/^\s*(daily|nightly|twice|once)\b/i.test(after)) return true;
+  }
+  return false;
+}
+
 /** "pack/bring/need … a teaspoon" or "a teaspoon for meals/eating": cutlery. */
 const UTENSIL_BEFORE = /\b(pack|packing|bring|bringing|buy|borrow|lend|forgot|lost)\s+(\w+\s+){0,2}$/i;
 const UTENSIL_AFTER = /^\s*(for|to)\s+(meals?|eating|lunch|breakfast|dinner|snacks?|camp|cooking|baking|the kitchen|the bake sale)\b/i;
@@ -595,6 +619,10 @@ function containsDose(text: string): boolean {
       if (measuresSomething && !food) return true;
       if (!utensil && !food) return true;
     }
+  }
+  if (gramDose(text)) return true;
+  if (new RegExp(GRAM_COUNT.source, "i").test(text) && (DOSE_CONTEXT.test(text) || MEDICAL_PATTERNS.some((re) => re.test(text)))) {
+    return true;
   }
   if (UNIT_COUNT.test(text) && (DOSE_CONTEXT.test(text) || MEDICAL_PATTERNS.some((re) => re.test(text)) || unitAdministered(text))) {
     return true;
