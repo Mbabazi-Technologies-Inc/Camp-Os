@@ -414,7 +414,7 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
       // confirmed)" checks the bracketed statement on its own. A reason
       // ("because/since severe peanut allergy was confirmed") is its own part.
       const allParts = clause.split(
-        /,\s+|,(?=[^\s\d])|\s*[()[\]]\s*|\s+[–—-]\s+|\s+(?=(?:and|but|so|because|since|given that|now that)\s)/i
+        /,\s+|,(?=[^\s\d])|\s*[()[\]]\s*|\s+[–—-]\s+|\s+(?=(?:and|but|so|because|since|given that|now that|due to|owing to|thanks to|as a result of|in light of|considering)\s)/i
       );
       // A list item is a bare topic: one or two words, or (under an asking
       // phrase) up to four words that actually read as a list ("medications
@@ -425,6 +425,13 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
         if (words <= 2) return true;
         return askingPhraseCovers && words <= 4 && /\b(and|or|plus)\b/i.test(part);
       };
+      // The request-bearing first part can carry a case too, whatever word
+      // joins it ("Please share your medication policy for a confirmed peanut
+      // allergy"): a confirmed or diagnosed detail next to the topic is a
+      // disclosure. ("their EpiPen" in a question about campers is not.)
+      const CASE_MARKER = /\b(confirmed|diagnosed)\b/i;
+      const first = allParts[0] ?? "";
+      if (CASE_MARKER.test(first) && patterns.some((re) => re.test(first))) return true;
       return allParts.slice(1).some((part, i) => {
         if (!patterns.some((re) => re.test(part)) || isQuestionLike(part, false, patterns)) return false;
         if (isListItem(part)) return false;
@@ -502,7 +509,7 @@ const CODE_LABEL_BEFORE = new RegExp(
  * character) still starts a match.
  */
 const QTY =
-  "(?<![\\w/.])(?:\\d+(?:\\.\\d+)?|\\d+\\/\\d+|[½¼¾]|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|half an?|half|a quarter of an?|a quarter|quarter)";
+  "(?<![\\w/.])(?:\\d+(?:\\.\\d+)?|\\d+\\/\\d+|[½¼¾]|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|half an?|half|a quarter of an?|a quarter|quarter)";
 
 /** A dose ("10mg", "2 puffs") is always someone's own medical detail. */
 /**

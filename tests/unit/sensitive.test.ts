@@ -659,3 +659,21 @@ test("coordinated topics in one question stay a policy question", () => {
   const disclosure = "How are allergies handled and my son has asthma?";
   assert.ok(scanForSensitiveContent(disclosure).sensitive, disclosure);
 });
+
+test("number words thirteen to nineteen count as quantities", () => {
+  for (const n of ["thirteen", "fourteen", "sixteen", "seventeen", "eighteen", "nineteen"]) {
+    const text = `My son takes ${n} puffs of salbutamol before swimming.`;
+    assert.ok(scanForSensitiveContent(text).sensitive, text);
+  }
+});
+
+test("a case detail inside the request part is a disclosure", () => {
+  for (const text of [
+    "Please share your medication policy due to a confirmed peanut allergy.",
+    "Please share your medication policy for a diagnosed peanut allergy.",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).sensitive, text);
+  }
+  const general = "Please share your medication policy for campers with allergies.";
+  assert.equal(scanForSensitiveContent(general).sensitive, false, general);
+});
