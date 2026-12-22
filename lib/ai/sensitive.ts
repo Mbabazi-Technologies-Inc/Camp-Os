@@ -49,6 +49,10 @@ const MEDICAL_PATTERNS: RegExp[] = [
   /\bdiabet(es|ic)\b/i,
   /\bmedications?\b/i,
   /\bmedicines?\b/i,
+  // Treatment classes and common named medicines: "on antibiotics" discloses
+  // a treatment as plainly as "on medication".
+  /\b(meds|antibiotics?|antihistamines?|steroids?|painkillers?|pain relievers?|ibuprofen|acetaminophen|paracetamol|tylenol|advil|motrin|benadryl|claritin|zyrtec|ritalin|adderall|melatonin|amoxicillin|penicillin)\b/i,
+  /\b(tonsillitis|bronchitis|pneumonia|chicken ?pox|measles|mumps|mono(nucleosis)?|ear infections?|uti|eczema|psoriasis|scoliosis)\b/i,
   /\bprescri(ption|ptions|bed)\b/i,
   /\bdiagnos(is|ed|es)\b/i,
   /\bseizures?\b/i,
@@ -391,8 +395,10 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
       // so a disclosure joined by "and" ("Please share your medication policy
       // and severe peanut allergy confirmed") is checked on its own. A topic
       // list still passes: "medications" / "and inhalers" are bare list items.
+      // A comma splits even with no space after it ("policy,severe peanut
+      // allergy confirmed"), except between digits ("1,000").
       const allParts = clause.split(
-        /,\s+|\s+[–—-]\s+|\s+(?=(?:and|but|so)\s)/i
+        /,\s+|,(?=[^\s\d])|\s+[–—-]\s+|\s+(?=(?:and|but|so)\s)/i
       );
       const STATEMENT_VERB =
         /\b(confirmed|diagnosed|has|have|had|is|are|was|were|takes?|took|needs?|uses?|carries|gets?|got|suffers?|note|noted)\b/i;

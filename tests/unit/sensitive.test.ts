@@ -580,3 +580,17 @@ test("a non-medical word elsewhere doesn't exempt a spray or patch dose", () => 
     assert.ok(scanForSensitiveContent(text).sensitive, text);
   }
 });
+
+test("a treatment class or named condition is a medical disclosure", () => {
+  for (const text of [
+    "My son is on antibiotics for tonsillitis.",
+    "My daughter takes antihistamines every morning.",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).sensitive, text);
+  }
+});
+
+test("a disclosure after a comma with no space is still checked", () => {
+  const text = "Please share your medication policy,severe peanut allergy confirmed.";
+  assert.ok(scanForSensitiveContent(text).sensitive, text);
+});
