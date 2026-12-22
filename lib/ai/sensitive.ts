@@ -398,9 +398,10 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
       // A comma splits even with no space after it ("policy,severe peanut
       // allergy confirmed"), except between digits ("1,000"). Brackets split
       // too, so "Please share your medication policy (severe peanut allergy
-      // confirmed)" checks the bracketed statement on its own.
+      // confirmed)" checks the bracketed statement on its own. A reason
+      // ("because/since severe peanut allergy was confirmed") is its own part.
       const allParts = clause.split(
-        /,\s+|,(?=[^\s\d])|\s*[()[\]]\s*|\s+[–—-]\s+|\s+(?=(?:and|but|so)\s)/i
+        /,\s+|,(?=[^\s\d])|\s*[()[\]]\s*|\s+[–—-]\s+|\s+(?=(?:and|but|so|because|since|given that|now that)\s)/i
       );
       const STATEMENT_VERB =
         /\b(confirmed|diagnosed|has|have|had|is|are|was|were|takes?|took|needs?|uses?|carries|gets?|got|suffers?|note|noted)\b/i;
@@ -577,7 +578,15 @@ const SPOON_DOSE = new RegExp(
  * unless their sentence is plainly about something else (bug spray,
  * sunscreen, tent or clothing repair) and the email has no medical context.
  */
-const SPRAY_OR_PATCH = new RegExp(`(?:${QTY}|\\ba|\\ban)(?:\\s|-)?(?:sprays?|patch(?:es)?)\\b`, "i");
+// Up to two describing words may sit between the count and the unit ("two
+// transdermal patches", "a nicotine patch"); a non-medical describing word
+// ("a bug spray", "two iron-on patches") is judged like "of bug spray".
+const SPRAY_OR_PATCH = new RegExp(
+  `(?:${QTY}|\\ba|\\ban)(?:\\s|-)?((?:[a-z][\\w-]*\\s+){0,2}?)(?:sprays?|patch(?:es)?)\\b`,
+  "i"
+);
+const NON_MEDICAL_SPRAY_PATCH_WORD =
+  /\b(bug|insect|mosquito|tick|repellent|deet|sunscreen|sunblock|deodorant|hair|body|cooking|paint|pepper|bear|water|garden|repair|tire|tyre|bike|iron-on|sew-on|embroidered|merit|badge|camp|cloth|fabric|denim|leather|velcro|pumpkin|strawberry|berry|cabbage|vegetable|grass|mud|sunny|shady)\b/i;
 const NON_MEDICAL_SPRAY_PATCH_AFTER =
   /^\s*(?:(?:of\s+(?:the\s+|their\s+|his\s+|her\s+)?(?:bug|insect|mosquito|tick|repellent|deet|sunscreen|sunblock|deodorant|hair|body|cooking|paint))|(?:for|to)\s+(?:\w+\s+){0,2}(?:repair\w*|fix\w*|mend\w*|tents?|tarps?|bikes?|tires?|tyres?|tubes?|jackets?|clothes|clothing|badges?|sewing|uniforms?))\b/i;
 
@@ -592,6 +601,7 @@ function containsDose(text: string): boolean {
     const re = new RegExp(SPRAY_OR_PATCH.source, "gi");
     for (const m of text.matchAll(re)) {
       const after = text.slice((m.index ?? 0) + m[0].length, (m.index ?? 0) + m[0].length + 50);
+      if (NON_MEDICAL_SPRAY_PATCH_WORD.test(m[1] ?? "")) continue;
       if (!NON_MEDICAL_SPRAY_PATCH_AFTER.test(after)) return true;
     }
   }

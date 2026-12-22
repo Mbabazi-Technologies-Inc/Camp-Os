@@ -614,3 +614,20 @@ test("a dose in grams is a medical detail, a packing quantity is not", () => {
     assert.equal(scanForSensitiveContent(text).sensitive, false, text);
   }
 });
+
+test("a patch count with a describing word is still a dose", () => {
+  for (const text of [
+    "My son wears two transdermal patches of fentanyl each morning.",
+    "My son needs a nicotine patch each morning.",
+    "Please share your medication policy because severe peanut allergy was confirmed.",
+  ]) {
+    assert.ok(scanForSensitiveContent(text).sensitive, text);
+  }
+  for (const text of [
+    "Should campers pack a bug spray for the hike?",
+    "Can scouts sew two embroidered patches on their uniforms?",
+    "Please share your medication policy since the handbook does not cover it.",
+  ]) {
+    assert.equal(scanForSensitiveContent(text).sensitive, false, text);
+  }
+});
