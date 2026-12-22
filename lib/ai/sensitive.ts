@@ -437,7 +437,10 @@ function hasStatementAbout(text: string, patterns: RegExp[]): boolean {
       const first = allParts[0] ?? "";
       // A question about how such cases are handled ("How do you handle
       // campers with a confirmed peanut allergy?") describes, not discloses.
-      const questionShaped = asks && (WH_QUESTION_START.test(clause) || INTERROGATIVE_START.test(clause));
+      // The first part itself must be the question: an introduction before it
+      // ("Regarding the confirmed peanut allergy, how is medication stored?")
+      // states the case on its own.
+      const questionShaped = asks && (WH_QUESTION_START.test(first) || INTERROGATIVE_START.test(first));
       if (!questionShaped && CASE_MARKER.test(first) && patterns.some((re) => re.test(first))) return true;
       return allParts.slice(1).some((part, i) => {
         if (!patterns.some((re) => re.test(part)) || isQuestionLike(part, false, patterns)) return false;
@@ -549,6 +552,8 @@ const DEVICE_CONTEXT =
  */
 const VOLUME_PATTERN = new RegExp(`(?:${QTY}|\\ba|\\ban)(?:\\s|-)?(?:ml|cc|millilit(?:er|re)s?)\\b`, "gi");
 const DOSE_CONTEXT = /\b(dose|doses|dosage|syrup|liquid medicine|twice a day|once a day|daily|every \d+ hours)\b/i;
+const CONTAINER_CONTENTS_OK =
+  /^(water|juice|milk|lemonade|tea|coffee|ice|electrolytes?|gatorade|sports|soda|pop|smoothie|soup|snacks?|sunscreen|sunblock|shampoo|conditioner|soap|lotion|repellent|bug|insect)$/i;
 const CONTAINER_AFTER_VOLUME =
   /^\s*((water|reusable|refillable|insulated|plastic|metal|steel|stainless|travel|sports?|squeeze|drink|drinking|spf\s*\d+)\s+)?(bottles?|sunscreen|sunblock|shampoo|conditioner|soap|lotion|bug spray|insect repellent|toiletr(y|ies)|containers?|thermos|flask|cup|jug|tube|can)\b/i;
 // Only the words right after the volume count, with at most one describing
@@ -694,7 +699,16 @@ function containsDose(text: string): boolean {
     const volumes = [...sentence.matchAll(VOLUME_PATTERN)];
     if (volumes.length === 0) continue;
     if (DOSE_CONTEXT.test(sentence) || MEDICAL_PATTERNS.some((re) => re.test(sentence))) return true;
-    if (volumes.some((m) => !CONTAINER_AFTER_VOLUME.test(sentence.slice((m.index ?? 0) + m[0].length)))) return true;
+    // The container is only exempt when it doesn't hold something unnamed
+    // as food or drink: "a 100 ml bottle containing levetiracetam" is a dose.
+    for (const m of volumes) {
+      const after = sentence.slice((m.index ?? 0) + m[0].length);
+      const container = CONTAINER_AFTER_VOLUME.exec(after);
+      if (!container) return true;
+      const rest = after.slice(container.index + container[0].length);
+      const holds = /^\s*(?:containing|contains|filled with|full of|of|with)\s+(?:the\s+|his\s+|her\s+|their\s+|some\s+)?([\w-]+)/i.exec(rest);
+      if (holds && !CONTAINER_CONTENTS_OK.test(holds[1])) return true;
+    }
   }
   return false;
 }

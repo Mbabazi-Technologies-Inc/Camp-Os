@@ -693,3 +693,16 @@ test("a question about how confirmed or diagnosed cases are handled stays tier 2
     assert.equal(scanForSensitiveContent(text).sensitive, false, text);
   }
 });
+
+test("an introduction stating a case before a question is a disclosure", () => {
+  const text = "Regarding the confirmed peanut allergy, how is medication stored?";
+  assert.ok(scanForSensitiveContent(text).sensitive, text);
+});
+
+test("a container holding a medicine is a dose", () => {
+  const text = "My son will bring a 100 ml bottle containing levetiracetam.";
+  assert.ok(scanForSensitiveContent(text).sensitive, text);
+  for (const ok of ["Each camper should bring a 500 ml water bottle.", "Please pack a 750 ml bottle of water."]) {
+    assert.equal(scanForSensitiveContent(ok).sensitive, false, ok);
+  }
+});
