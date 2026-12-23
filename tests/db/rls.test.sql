@@ -481,6 +481,171 @@ begin
 end $$;
 commit;
 
+-- ------------------------- inbox and records tables: cross-camp isolation
+-- Camp B has one row in each table that holds parent email, family records,
+-- camp answers, tasks, the Gmail connection and invites. Camp A has its own
+-- task, draft, answer and guardian, which it must not be able to move into
+-- camp B. Every row says "B secret" or "A own" so it's easy to look for.
+insert into public.email_drafts (camp_id, original_email, sender_email, subject)
+select camp_b, 'B secret email', 'parent-b@example.com', 'B secret' from public._ids;
+insert into public.guardians (camp_id, first_name, last_name, email)
+select camp_b, 'B secret', 'Guardian', 'guardian-b@example.com' from public._ids;
+insert into public.knowledge_base (camp_id, title, content)
+select camp_b, 'B secret', 'B secret answer' from public._ids;
+insert into public.tasks (camp_id, title)
+select camp_b, 'B secret' from public._ids;
+insert into public.gmail_accounts (camp_id, email, access_token, refresh_token, expires_at)
+select camp_b, 'gmail-b@example.com', 'tok-b', 'ref-b', now() + interval '1 hour' from public._ids;
+insert into public.camp_invites (camp_id, email, role)
+select camp_b, 'invitee-b@example.com', 'staff' from public._ids;
+
+insert into public.email_drafts (camp_id, original_email, subject)
+select camp_a, 'A own email', 'A own' from public._ids;
+insert into public.guardians (camp_id, first_name, last_name)
+select camp_a, 'A own', 'Guardian' from public._ids;
+insert into public.knowledge_base (camp_id, title, content)
+select camp_a, 'A own', 'A own answer' from public._ids;
+insert into public.tasks (camp_id, title)
+select camp_a, 'A own' from public._ids;
+
+-- Which column carries the "B secret" / "A own" marker in each table.
+create table public._marker (tbl text primary key, col text not null);
+insert into public._marker values
+  ('email_drafts', 'subject'), ('guardians', 'first_name'), ('knowledge_base', 'title'),
+  ('tasks', 'title'), ('gmail_accounts', 'email'), ('camp_invites', 'email');
+grant select on public._marker to authenticated;
+
+-- Runs as whoever is signed in: no camp B row is visible, updatable or
+-- deletable, a new row labelled camp B is rejected, and a camp A row can't be
+-- moved into camp B.
+create function public._assert_no_camp_b_access(who text) returns void
+language plpgsql as $$
+declare
+  m record;
+  n int;
+  b uuid := (select camp_b from public._ids);
+  b_row text;
+begin
+  for m in select tbl, col from public._marker order by tbl loop
+    b_row := case when m.tbl in ('gmail_accounts', 'camp_invites') then '%-b@example.com' else 'B secret' end;
+
+    -- Read: nothing from camp B, whether looked up by marker or by camp_id.
+    execute format('select count(*) from public.%I where %I like $1 or camp_id = $2', m.tbl, m.col)
+      into n using b_row, b;
+    if n <> 0 then raise exception '% can read camp B %', who, m.tbl; end if;
+
+    -- Update and delete: touch zero camp B rows.
+    execute format('update public.%I set camp_id = camp_id where camp_id = $1', m.tbl) using b;
+    get diagnostics n = row_count;
+    if n <> 0 then raise exception '% updated camp B %', who, m.tbl; end if;
+
+    execute format('delete from public.%I where camp_id = $1', m.tbl) using b;
+    get diagnostics n = row_count;
+    if n <> 0 then raise exception '% deleted camp B %', who, m.tbl; end if;
+
+    -- Move: a camp A row can't be relabelled as camp B.
+    if m.tbl in ('email_drafts', 'guardians', 'knowledge_base', 'tasks') then
+      begin
+        execute format('update public.%I set camp_id = $1 where %I = ''A own''', m.tbl, m.col) using b;
+        get diagnostics n = row_count;
+        if n <> 0 then raise exception '% moved a camp A % row into camp B', who, m.tbl; end if;
+      exception when insufficient_privilege then null;
+      end;
+    end if;
+  end loop;
+
+  -- Write: a new row labelled camp B is rejected, one table at a time.
+  begin
+    insert into public.email_drafts (camp_id, original_email) values (b, 'evil');
+    raise exception '% inserted an email draft into camp B', who;
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.guardians (camp_id, first_name, last_name) values (b, 'Evil', 'Insert');
+    raise exception '% inserted a guardian into camp B', who;
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.knowledge_base (camp_id, title, content) values (b, 'Evil', 'wrong answer');
+    raise exception '% inserted a knowledge base entry into camp B', who;
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.tasks (camp_id, title) values (b, 'Evil');
+    raise exception '% inserted a task into camp B', who;
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.gmail_accounts (camp_id, email, access_token, refresh_token, expires_at)
+    values (b, 'evil@example.com', 't', 'r', now())
+    on conflict (camp_id) do update set email = excluded.email;
+    raise exception '% connected or replaced camp B''s Gmail', who;
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.camp_invites (camp_id, email, role) values (b, 'evil@example.com', 'director');
+    raise exception '% created a camp B invite', who;
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+grant execute on function public._assert_no_camp_b_access(text) to authenticated;
+
+-- Director A.
+begin;
+set local role authenticated;
+set local request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+do $$
+begin
+  -- Sanity: director A does see their own rows, so a zero above means RLS,
+  -- not an empty table.
+  if (select count(*) from public.email_drafts where subject = 'A own') <> 1
+     or (select count(*) from public.guardians where first_name = 'A own') <> 1
+     or (select count(*) from public.knowledge_base where title = 'A own') <> 1
+     or (select count(*) from public.tasks where title = 'A own') <> 1
+     or (select count(*) from public.camp_invites where email = 'staff-a@example.com') <> 1 then
+    raise exception 'director A cannot see their own camp rows';
+  end if;
+  perform public._assert_no_camp_b_access('director A');
+end $$;
+commit;
+
+-- Staff A.
+begin;
+set local role authenticated;
+set local request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000002';
+do $$
+begin
+  if (select count(*) from public.email_drafts where subject = 'A own') <> 1
+     or (select count(*) from public.tasks where title = 'A own') <> 1 then
+    raise exception 'staff A cannot see their own camp rows';
+  end if;
+  perform public._assert_no_camp_b_access('staff A');
+end $$;
+commit;
+
+-- Checked as the superuser, after the attempts above: camp B's rows are
+-- unchanged and camp A's rows are still in camp A.
+do $$
+declare b uuid := (select camp_b from public._ids);
+begin
+  if (select count(*) from public.email_drafts where camp_id = b) <> 1
+     or (select count(*) from public.guardians where camp_id = b) <> 1
+     or (select count(*) from public.knowledge_base where camp_id = b) <> 1
+     or (select count(*) from public.tasks where camp_id = b) <> 1
+     or (select count(*) from public.camp_invites where camp_id = b) <> 1 then
+    raise exception 'camp B rows were added or removed by camp A';
+  end if;
+  if (select email from public.gmail_accounts where camp_id = b) <> 'gmail-b@example.com' then
+    raise exception 'camp B Gmail connection was changed by camp A';
+  end if;
+  if exists (select 1 from public.email_drafts where subject = 'A own' and camp_id = b)
+     or exists (select 1 from public.guardians where first_name = 'A own' and camp_id = b)
+     or exists (select 1 from public.knowledge_base where title = 'A own' and camp_id = b)
+     or exists (select 1 from public.tasks where title = 'A own' and camp_id = b) then
+    raise exception 'a camp A row ended up in camp B';
+  end if;
+end $$;
+
 -- ----------------------------------------------- signed-out visitor (anon)
 begin;
 set local role anon;
