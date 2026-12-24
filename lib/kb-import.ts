@@ -611,10 +611,58 @@ export function isVerificationPage(html: string): boolean {
 export const MAX_PASTED_CHARS = 200_000;
 
 /**
+ * A line that starts a new page in pasted text, so a director can paste
+ * several pages one after another and see where each entry came from:
+ * "--- page: Health and Safety ---". Dashes or equals signs, any case.
+ */
+const PAGE_MARKER = /^\s*(?:-{3,}|={3,})\s*page\s*:\s*(.*?)\s*(?:-{3,}|={3,})?\s*$/i;
+
+/** Longest page name kept from a marker line. */
+const MAX_PAGE_NAME_CHARS = 80;
+
+/**
+ * Pulls entries from pasted text that may hold several pages. Without a
+ * "--- page: <name> ---" line it is the same as extractFaqEntriesFromText.
+ * With one, each page is read on its own (so one page's style doesn't decide
+ * another's) and its entries are labelled "From <name>". Text before the first
+ * marker is read too, unlabelled. Pages keep the order they were pasted in;
+ * the first page's wording wins a repeated title, and the total is capped as
+ * for several addresses.
+ */
+export function extractPastedPages(raw: string): ImportedEntry[] {
+  const lines = raw.slice(0, MAX_PASTED_CHARS).replace(/\r\n?/g, "\n").split("\n");
+  const pages: Array<{ name?: string; lines: string[] }> = [{ lines: [] }];
+  for (const line of lines) {
+    const marker = line.match(PAGE_MARKER);
+    if (marker) {
+      const name = marker[1].replace(/\s+/g, " ").trim().slice(0, MAX_PAGE_NAME_CHARS);
+      pages.push({ name: name || `Page ${pages.length}`, lines: [] });
+    } else {
+      pages[pages.length - 1].lines.push(line);
+    }
+  }
+  return mergeEntries(
+    pages.map((page) =>
+      extractFaqEntriesFromText(page.lines.join("\n")).map((entry) =>
+        page.name ? { ...entry, source: page.name } : entry
+      )
+    )
+  );
+}
+
+/**
  * Pulls question-and-answer pairs from FAQ text a director copied from their
- * own website. A line ending in "?" starts a question; the lines after it are
- * the answer. When fewer than three questions are found, short title-like
- * lines ("Pickup times", "What to bring") start sections instead.
+ * own website. Two layouts are recognised:
+ *
+ * - Question style: a line ending in "?" starts a question; the lines after
+ *   it are the answer.
+ * - Heading style (issue #41): a short title-like line ("Sibling Discount",
+ *   "Health Care") followed by a longer paragraph starts a section.
+ *
+ * The layout is chosen by which kind of title the text has more of, not by
+ * whether any "?" appears, so a heading-style page with a question or two
+ * inside its answers still splits on its headings. When the two are close,
+ * both kinds of line start entries.
  */
 export function extractFaqEntriesFromText(raw: string): ImportedEntry[] {
   const lines = raw
@@ -639,14 +687,30 @@ export function extractFaqEntriesFromText(raw: string): ImportedEntry[] {
   };
 
   const isQuestion = (line: string) => /\?["')\]]*$/.test(line) && line.length <= 200;
-  let pairs = collect(isQuestion).filter((p) => p.content.length > 0);
-  if (pairs.length < 3) {
-    // A heading: short, no closing punctuation, and followed by a longer line.
-    const isHeading = (line: string, next?: string) =>
-      isQuestion(line) ||
-      (line.length <= 60 && !/[.,;:!]$/.test(line) && line.split(" ").length <= 8 && (next?.length ?? 0) > line.length);
-    const sections = collect(isHeading).filter((p) => p.content.length >= 20);
-    if (sections.length > pairs.length) pairs = sections;
+  // A heading: short, no closing punctuation, not a question, and followed by
+  // a longer line.
+  const isHeading = (line: string, next?: string) =>
+    !isQuestion(line) &&
+    line.length <= 60 &&
+    !/[.,;:!]$/.test(line) &&
+    line.split(" ").length <= 8 &&
+    (next?.length ?? 0) > line.length;
+
+  const questions = collect(isQuestion).filter((p) => p.content.length > 0);
+  const headings = collect(isHeading).filter((p) => p.content.length >= 20);
+
+  let pairs: Array<{ title: string; content: string }>;
+  if (questions.length >= 3 && questions.length >= headings.length) {
+    pairs = questions;
+  } else if (headings.length >= 3 && headings.length > questions.length * 2) {
+    // Mostly headings: a question line is part of the answer it sits in.
+    pairs = headings;
+  } else {
+    // Few of either, or a real mix: both kinds of line start entries.
+    const mixed = collect((line, next) => isQuestion(line) || isHeading(line, next)).filter(
+      (p) => p.content.length >= 20
+    );
+    pairs = mixed.length > questions.length ? mixed : questions;
   }
   return finishEntries(pairs);
 }

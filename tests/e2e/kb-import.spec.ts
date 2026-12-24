@@ -88,3 +88,32 @@ test("demo: the same address on two lines is read once", async ({ page }) => {
   // The same address twice is read once, as a single page.
   await expect(page.getByRole("heading", { name: "Found 14 entries" })).toBeVisible();
 });
+
+test("demo: pasted heading-style pages, each entry labelled with its page (#41)", async ({ page }) => {
+  await startDemo(page);
+  await page.goto("/knowledge-base/import");
+  await page.getByText("Or paste your FAQ text").click();
+  await page.locator("#text").fill(
+    [
+      "--- page: Good to know ---",
+      "Sibling Discount",
+      "Families registering two or more campers save on each additional camper.",
+      "Homesickness",
+      "Counsellors check in with every camper daily. Worried?",
+      "Call the office and we will talk it through.",
+      "Waiting List",
+      "Join the waiting list and we will email you if a spot opens.",
+      "--- page: Health ---",
+      "Medication",
+      "All medication goes to the health centre on arrival in its labelled container.",
+      "Food Allergies",
+      "Our kitchen prepares separate meals for campers with allergies on their forms.",
+      "Swimming",
+      "Every camper takes a swim test on the first day at the waterfront.",
+    ].join("\n")
+  );
+  await page.getByRole("button", { name: "Find questions in text" }).click();
+  await expect(page.getByRole("heading", { name: "Found 6 entries" })).toBeVisible();
+  await expect(page.getByText("From Good to know")).toHaveCount(3);
+  await expect(page.getByText("From Health")).toHaveCount(3);
+});

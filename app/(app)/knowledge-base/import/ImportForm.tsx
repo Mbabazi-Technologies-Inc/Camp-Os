@@ -85,7 +85,10 @@ export function ImportForm({ exampleUrl }: { exampleUrl: string }) {
               />
               <p className="mt-1.5 text-sm text-muted">
                 Open your FAQ page in your browser, select the questions and answers, copy and paste them
-                here. Works for answers spread over several pages too: paste them one after another.
+                here. Questions or headings both work. Answers spread over several pages? Paste them one
+                after another, and start each page with a line like{" "}
+                <code className="text-xs">--- page: Health and Safety ---</code> to see which page each
+                entry came from.
               </p>
             </div>
             <SubmitButton pendingText="Reading the text..." className="w-full sm:w-auto">

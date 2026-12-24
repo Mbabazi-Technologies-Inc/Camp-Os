@@ -14,7 +14,7 @@ import {
   MAX_PASTED_CHARS,
   checkImportUrl,
   extractFaqEntries,
-  extractFaqEntriesFromText,
+  extractPastedPages,
   fetchFaqPage,
   importFromUrls,
   reviewedCount,
@@ -80,7 +80,7 @@ export async function previewFaqImport(
         at: Date.now(),
       };
     }
-    const entries = extractFaqEntriesFromText(text);
+    const entries = extractPastedPages(text);
     if (entries.length === 0) {
       return {
         error:
