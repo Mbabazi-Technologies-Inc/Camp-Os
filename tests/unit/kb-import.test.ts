@@ -8,6 +8,7 @@ import {
   ImportError,
   checkImportUrl,
   extractFaqEntriesFromText,
+  extractPastedPages,
   isVerificationPage,
   decodeEntities,
   extractFaqEntries,
@@ -494,4 +495,132 @@ test("the save step accepts every entry a multi-page preview can show (Codex, #3
   assert.equal(reviewedCount("abc"), 0);
   assert.equal(reviewedCount("-3"), 0);
   assert.ok(IMPORT_LIMITS.maxTotalEntries > IMPORT_LIMITS.maxEntries);
+});
+
+// ---------------------------------------------------------------------------
+// Heading-style pasted pages and several pages in one paste (issue #41).
+// Fixtures are invented for these tests; none is copied from a camp's site.
+// ---------------------------------------------------------------------------
+
+const HEADED_TOPICS: Array<[string, string]> = [
+  ["Sibling Discount", "Families registering two or more campers save 5% on each additional camper's fee."],
+  ["Homesickness", "Counsellors check in with every camper daily and call home if a child is struggling."],
+  ["Waiting List", "When a session is full, join the waiting list and we will email you if a spot opens."],
+  ["Arrival Day", "Check-in runs from 2 to 4 pm at the main lodge on the first Sunday of each session."],
+  ["Departure Day", "Pick-up is between 10 am and noon on the last Saturday, after the closing campfire."],
+  ["Packing List", "A full packing list is sent with your confirmation; please label every item clearly."],
+  ["Cabin Requests", "Each camper may request one friend of a similar age, and we try our best to honour it."],
+  ["Medication", "All medication goes to the health centre on arrival in its original labelled container."],
+  ["Food Allergies", "Our kitchen prepares separate meals for campers with allergies noted on their forms."],
+  ["Swimming", "Every camper takes a swim test on the first day and wears a buddy tag at the waterfront."],
+  ["Mail and Packages", "Letters are delivered daily; we ask families not to send food in care packages."],
+  ["Phones and Devices", "Campers leave phones in the office; they are returned on the last day of the session."],
+  ["Spending Money", "Campers don't need cash; tuck shop purchases are charged to a camp account."],
+  ["Laundry", "Campers staying two weeks or longer have one load of laundry done in the middle week."],
+  ["Visiting", "There is no visiting day during sessions, so campers can settle in without disruption."],
+  ["Bus Service", "A supervised coach leaves the city on arrival day and returns on departure day."],
+  ["Financial Help", "Our assistance fund covers part of the fee for families who apply before the spring."],
+  ["Refund Policy", "Cancellations made more than thirty days before a session receive a full refund."],
+  ["Staff Training", "Every counsellor completes a week of first aid, safety and leadership training in June."],
+];
+
+test("paste: a 19-heading page gives 19 entries titled by heading (#41)", () => {
+  const text = HEADED_TOPICS.flatMap(([heading, answer]) => [heading, answer, ""]).join("\n");
+  const entries = extractFaqEntriesFromText(text);
+  assert.equal(entries.length, 19);
+  assert.deepEqual(entries.map((e) => e.title), HEADED_TOPICS.map(([heading]) => heading));
+  assert.equal(entries[1].content, HEADED_TOPICS[1][1]);
+});
+
+test("paste: a 12-topic page with a stray question inside an answer keeps its headings (#41)", () => {
+  const topics = HEADED_TOPICS.slice(0, 12).map(([heading, answer]) => [heading, answer]);
+  // A question written inside an answer, as camps often do.
+  topics[3] = [
+    "Arrival Day",
+    "Check-in runs from 2 to 4 pm at the main lodge.\nRunning late?\nCall the office and we will hold your camper's spot.",
+  ];
+  const entries = extractFaqEntriesFromText(topics.flat().join("\n"));
+  assert.equal(entries.length, 12);
+  assert.deepEqual(entries.map((e) => e.title), topics.map(([heading]) => heading));
+  assert.match(entries[3].content, /Running late\?\nCall the office/);
+});
+
+test("paste: a heading page with three stray questions still splits on its headings (#41)", () => {
+  const topics = HEADED_TOPICS.map(([heading, answer]) => [heading, answer]);
+  for (const i of [2, 8, 14]) topics[i][1] += "\nNot sure?\nAsk us any time by phone or email.";
+  const entries = extractFaqEntriesFromText(topics.flat().join("\n"));
+  assert.equal(entries.length, 19);
+  assert.equal(entries[8].title, "Food Allergies");
+});
+
+test("paste: an 18-question FAQ still parses by question (#41)", () => {
+  const questions = HEADED_TOPICS.slice(0, 18).map(([heading, answer]) => [
+    `What should I know about ${heading.toLowerCase()}?`,
+    answer,
+  ]);
+  const text = ["Frequently Asked Questions", ...questions.flat()].join("\n");
+  const entries = extractFaqEntriesFromText(text);
+  assert.equal(entries.length, 18);
+  assert.ok(entries.every((e) => e.title.endsWith("?")));
+});
+
+test("paste: page markers label each entry with its page (#41)", () => {
+  const text = [
+    "--- page: Health and Safety ---",
+    "Medication",
+    HEADED_TOPICS[7][1],
+    "Food Allergies",
+    HEADED_TOPICS[8][1],
+    "Swimming",
+    HEADED_TOPICS[9][1],
+    "",
+    "=== PAGE: Fees ===",
+    "Is there a sibling discount?",
+    "Yes. Families registering two or more campers save 5% on each additional camper.",
+    "Can we get help with fees?",
+    "Yes. Apply to our assistance fund before the spring.",
+    "What is the refund policy?",
+    "Cancellations more than thirty days ahead receive a full refund.",
+    "Medication",
+    "A repeated title keeps the first page's wording.",
+  ].join("\n");
+  const entries = extractPastedPages(text);
+  assert.deepEqual(
+    entries.map((e) => [e.source, e.title]),
+    [
+      ["Health and Safety", "Medication"],
+      ["Health and Safety", "Food Allergies"],
+      ["Health and Safety", "Swimming"],
+      ["Fees", "Is there a sibling discount?"],
+      ["Fees", "Can we get help with fees?"],
+      ["Fees", "What is the refund policy?"],
+    ]
+  );
+  // The marker lines never become entries or answer text.
+  assert.ok(entries.every((e) => !/page:/i.test(e.title + e.content)));
+});
+
+test("paste: without markers, several pages read as one and entries have no source (#41)", () => {
+  const text = HEADED_TOPICS.slice(0, 4).flatMap(([h, a]) => [h, a]).join("\n");
+  const entries = extractPastedPages(text);
+  assert.equal(entries.length, 4);
+  assert.ok(entries.every((e) => e.source === undefined));
+  assert.deepEqual(entries, extractFaqEntriesFromText(text));
+});
+
+test("paste: text before the first marker is kept, and an unnamed marker gets a page number (#41)", () => {
+  const block = (from: number) => HEADED_TOPICS.slice(from, from + 3).flatMap(([h, a]) => [h, a]);
+  const text = [...block(0), "--- page: ---", ...block(3)].join("\n");
+  const entries = extractPastedPages(text);
+  assert.deepEqual(
+    entries.map((e) => e.source),
+    [undefined, undefined, undefined, "Page 1", "Page 1", "Page 1"]
+  );
+});
+
+test("paste: several pages share the multi-page cap (#41)", () => {
+  const page = (n: number) =>
+    [`--- page: Page ${n} ---`, ...Array.from({ length: 60 }, (_, i) => [`Topic ${n}-${i}`, `Answer number ${i} for page ${n}, long enough.`]).flat()];
+  const text = [1, 2, 3].flatMap(page).join("\n");
+  assert.equal(extractPastedPages(text).length, IMPORT_LIMITS.maxTotalEntries);
 });
