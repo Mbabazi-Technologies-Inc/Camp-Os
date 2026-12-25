@@ -117,3 +117,24 @@ test("demo: pasted heading-style pages, each entry labelled with its page (#41)"
   await expect(page.getByText("From Good to know")).toHaveCount(3);
   await expect(page.getByText("From Health")).toHaveCount(3);
 });
+
+test("demo: a pasted page's website menu is skipped and listed (Research 25 Dec)", async ({ page }) => {
+  await startDemo(page);
+  await page.goto("/knowledge-base/import");
+  await page.getByText("Or paste your FAQ text").click();
+  const menu = ["Skip to content", "Menu", "Home", "Kids", "Summer Camps", "Rentals", "Beds", "Donate", "Contact"];
+  const answers = [
+    "Sibling Discount",
+    "Families registering two or more campers save on each additional camper.",
+    "Waiting List",
+    "Join the waiting list and we will email you if a spot opens.",
+    "Swimming",
+    "Every camper takes a swim test on the first day at the waterfront.",
+  ];
+  await page.locator("#text").fill([...menu, ...answers].join("\n"));
+  await page.getByRole("button", { name: "Find questions in text" }).click();
+  await expect(page.getByRole("heading", { name: "Found 3 entries" })).toBeVisible();
+  await expect(page.locator("#title-0")).toHaveValue("Sibling Discount");
+  await page.getByText("Skipped 9 menu lines").click();
+  await expect(page.getByRole("list", { name: "Skipped menu lines" }).getByRole("listitem")).toHaveCount(9);
+});
