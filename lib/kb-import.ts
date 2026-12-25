@@ -729,8 +729,8 @@ const isSentence = (line: string) => line.length >= 40 || /[.?!]["')\]]*$/.test(
  * entry and can paste again with menu lines kept:
  *
  * 1. A run of 3 or more menu-like lines at the start of the page is skipped,
- *    except its last line when an answer follows it, since that line may be
- *    the first heading ("Sibling Discount" before its paragraph).
+ *    except its last line when a sentence follows it, since that line may be
+ *    the first heading ("Sibling Discount" or "Menu" before its paragraph).
  * 2. In a run of 3 or more menu-like or footer lines at the end of the page,
  *    lines from the first stoplist or footer line ("Privacy Policy",
  *    "Contact", "©") on are skipped, so a packing list closing the last
@@ -745,8 +745,9 @@ export function stripMenuLines(rawLines: string[]): { kept: string[]; skipped: s
   let lead = 0;
   while (lead < lines.length && isMenuLike(lines[lead])) lead++;
   if (lead >= MIN_MENU_RUN && lead < lines.length) {
-    const last = lines[lead - 1];
-    const keepLast = !isStoplisted(last) && isSentence(lines[lead]);
+    // The run's last line is kept when a sentence follows it: it may be the
+    // first heading, even a stoplist word like "Menu" (Codex, PR #48).
+    const keepLast = isSentence(lines[lead]);
     for (let i = 0; i < (keepLast ? lead - 1 : lead); i++) skip[i] = true;
   }
 

@@ -738,3 +738,12 @@ test("menu lines: a page that is only short lines keeps them all", () => {
   // Nothing follows the run, so there is no content to protect: leave it.
   assert.deepEqual(stripMenuLines(["Arrival", "Sunday", "Departure", "Saturday"]).skipped, []);
 });
+
+test("menu lines: a stoplist word heading the first section keeps its answer (Codex, PR #48)", () => {
+  const read = readPastedText(
+    ["Skip to content", "Home", "Menu", "Our cook prepares three hot meals every day for all campers.", ...headedText(3)].join("\n")
+  );
+  assert.deepEqual(read.skippedMenuLines, ["Skip to content", "Home"]);
+  assert.deepEqual(read.entries.map((e) => e.title), ["Menu", "Sibling Discount", "Homesickness", "Waiting List"]);
+  assert.match(read.entries[0].content, /three hot meals/);
+});
