@@ -7,6 +7,11 @@ import { Input, Textarea, Select, Label } from "@/components/ui/Field";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { KNOWLEDGE_CATEGORY_LABELS } from "@/lib/labels";
 
+/** Skipped menu lines listed in the review step; the rest are counted. */
+const MAX_SKIPPED_SHOWN = 100;
+
+const menuLineCount = (n: number) => (n === 1 ? "1 menu line" : `${n} menu lines`);
+
 export function ImportForm({ exampleUrl }: { exampleUrl: string }) {
   const [previewState, preview] = useActionState<ImportPreviewState, FormData>(previewFaqImport, {});
   const [saveState, save] = useActionState<ImportPreviewState, FormData>(saveImportedEntries, {});
@@ -91,6 +96,23 @@ export function ImportForm({ exampleUrl }: { exampleUrl: string }) {
                 entry came from.
               </p>
             </div>
+            {previewState.blocked && previewState.skippedMenuLines?.length ? (
+              <p className="text-sm text-muted">
+                We left out {menuLineCount(previewState.skippedMenuLines.length)} that looked like
+                your website&apos;s menu. If your answers are in short lines, tick &quot;Keep menu
+                lines&quot; and try again.
+              </p>
+            ) : null}
+            <label className="flex items-center gap-2 text-sm text-foreground">
+              <input
+                type="checkbox"
+                name="keep_menu"
+                defaultChecked={previewState.keepMenuLines}
+                className="h-4 w-4 accent-[var(--color-primary)]"
+              />
+              Keep menu lines (normally we skip lines like &quot;Home&quot;, &quot;Donate&quot; and
+              other website menu items)
+            </label>
             <SubmitButton pendingText="Reading the text..." className="w-full sm:w-auto">
               Find questions in text
             </SubmitButton>
@@ -113,6 +135,26 @@ export function ImportForm({ exampleUrl }: { exampleUrl: string }) {
             Untick anything you don&apos;t want, fix wording or categories, then save. Answers are
             used exactly as written here when drafting replies.
           </p>
+          {review === previewState && previewState.skippedMenuLines?.length ? (
+            <details className="text-sm">
+              <summary className="cursor-pointer text-muted">
+                Skipped {menuLineCount(previewState.skippedMenuLines.length)}
+              </summary>
+              <p className="mt-2 text-muted">
+                These looked like your website&apos;s menu, so they aren&apos;t in any entry. If one
+                belongs in an answer, add it below or paste again with &quot;Keep menu lines&quot;
+                ticked.
+              </p>
+              <ul className="mt-1 list-disc pl-5 text-muted" aria-label="Skipped menu lines">
+                {previewState.skippedMenuLines.slice(0, MAX_SKIPPED_SHOWN).map((line, i) => (
+                  <li key={i}>{line}</li>
+                ))}
+                {previewState.skippedMenuLines.length > MAX_SKIPPED_SHOWN ? (
+                  <li>and {previewState.skippedMenuLines.length - MAX_SKIPPED_SHOWN} more</li>
+                ) : null}
+              </ul>
+            </details>
+          ) : null}
           <input type="hidden" name="count" value={entries.length} />
           <input type="hidden" name="source_url" value={review.sourceUrl ?? ""} />
           {entries.map((entry, i) => (

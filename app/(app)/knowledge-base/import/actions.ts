@@ -14,7 +14,7 @@ import {
   MAX_PASTED_CHARS,
   checkImportUrl,
   extractFaqEntries,
-  extractPastedPages,
+  readPastedText,
   fetchFaqPage,
   importFromUrls,
   reviewedCount,
@@ -43,6 +43,10 @@ export interface ImportPreviewState {
   pastedText?: string;
   /** Several addresses: the ones that couldn't be read, with the reason. */
   failures?: PageFailure[];
+  /** Pasted text: lines skipped as website menus, shown so nothing vanishes unseen. */
+  skippedMenuLines?: string[];
+  /** Pasted text: the director asked to keep menu lines. */
+  keepMenuLines?: boolean;
   /** When this state was made, so the form shows the newest of preview/save. */
   at?: number;
 }
@@ -80,18 +84,21 @@ export async function previewFaqImport(
         at: Date.now(),
       };
     }
-    const entries = extractPastedPages(text);
+    const keepMenuLines = field(formData, "keep_menu") === "on";
+    const { entries, skippedMenuLines } = readPastedText(text, { keepMenuLines });
     if (entries.length === 0) {
       return {
         error:
           "We couldn't find questions and answers in that text. Make sure each question is on its own line, followed by its answer.",
         blocked: true,
         pastedText: text,
+        skippedMenuLines,
+        keepMenuLines,
         at: Date.now(),
       };
     }
     const at = Date.now();
-    return { sourceUrl: "", entries, elapsedMs: at - started, pastedText: text, at };
+    return { sourceUrl: "", entries, elapsedMs: at - started, pastedText: text, skippedMenuLines, keepMenuLines, at };
   }
 
   const raw = field(formData, "url");

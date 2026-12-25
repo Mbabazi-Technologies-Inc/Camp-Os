@@ -9,6 +9,8 @@ import {
   checkImportUrl,
   extractFaqEntriesFromText,
   extractPastedPages,
+  readPastedText,
+  stripMenuLines,
   isVerificationPage,
   decodeEntities,
   extractFaqEntries,
@@ -623,4 +625,125 @@ test("paste: several pages share the multi-page cap (#41)", () => {
     [`--- page: Page ${n} ---`, ...Array.from({ length: 60 }, (_, i) => [`Topic ${n}-${i}`, `Answer number ${i} for page ${n}, long enough.`]).flat()];
   const text = [1, 2, 3].flatMap(page).join("\n");
   assert.equal(extractPastedPages(text).length, IMPORT_LIMITS.maxTotalEntries);
+});
+
+// ---------------------------------------------------------------------------
+// Website menu lines in pasted pages (Research 25 Dec). Fixtures are shaped
+// like the January camps' copied pages but invented for these tests.
+// ---------------------------------------------------------------------------
+
+// About 30 short menu lines before any content, as a camp contact page copies.
+const SITE_MENU = [
+  "Skip to content", "Menu", "Home", "About", "Our Story", "Staff", "Kids", "Summer Camps",
+  "Day Camp", "Overnight Camp", "Leaders in Training", "Families", "Family Camp", "Retreats",
+  "Rentals", "Beds", "Meeting Rooms", "Outdoor Ed", "Schools", "Get Involved", "Volunteer",
+  "Jobs", "Donate", "Events", "News", "Shop", "Contact", "Register", "Log In", "Close",
+];
+
+// A menu that lists a camp's retreats by name.
+const RETREAT_MENU = [
+  "Retreats", "Men's Retreat", "Women's Retreat", "Youth Retreat", "Family Weekend",
+  "Seniors' Week", "Marriage Retreat", "Winter Getaway", "Spring Work Weekend",
+  "Pastors' Retreat", "Quilting Weekend", "Fall Colours Retreat",
+];
+
+const FOOTER = ["Privacy Policy", "Contact", "Donate", "© 2026 Example Camp. All rights reserved."];
+
+const headedText = (n: number) => HEADED_TOPICS.slice(0, n).flatMap(([h, a]) => [h, a]);
+
+test("menu lines: a 30-line site menu before a heading page is skipped (Research 25 Dec)", () => {
+  const read = readPastedText([...SITE_MENU, ...headedText(6), ...FOOTER].join("\n"));
+  assert.deepEqual(read.entries, extractFaqEntriesFromText(headedText(6).join("\n")));
+  assert.deepEqual(read.skippedMenuLines, [...SITE_MENU, ...FOOTER]);
+});
+
+test("menu lines: a retreat-list menu before a question FAQ is skipped (Research 25 Dec)", () => {
+  const faq = HEADED_TOPICS.slice(0, 5).flatMap(([h, a]) => [`What about ${h.toLowerCase()}?`, a]);
+  const read = readPastedText([...RETREAT_MENU, "Frequently Asked Questions", ...faq].join("\n"));
+  assert.equal(read.entries.length, 5);
+  assert.ok(read.entries.every((e) => e.title.startsWith("What about")));
+  assert.ok(read.entries.every((e) => !/Retreat|Weekend/.test(e.content)));
+  // The page title just before the first question is kept (it's no menu
+  // item for sure), and the question parse ignores it anyway.
+  assert.deepEqual(read.skippedMenuLines, RETREAT_MENU);
+});
+
+test("menu lines: the first heading right after the menu is kept (Research 25 Dec)", () => {
+  // Without a page title the menu runs straight into "Sibling Discount".
+  const read = readPastedText([...SITE_MENU, ...headedText(4)].join("\n"));
+  assert.equal(read.entries[0].title, "Sibling Discount");
+  assert.equal(read.entries.length, 4);
+  // A page title between the menu and the first heading is skipped with the menu.
+  const titled = readPastedText([...SITE_MENU, "Good to Know", ...headedText(4)].join("\n"));
+  assert.deepEqual(titled.entries.map((e) => e.title), read.entries.map((e) => e.title));
+  assert.equal(titled.skippedMenuLines.at(-1), "Good to Know");
+});
+
+test("menu lines: a packing list closing the last answer is kept; a footer is not", () => {
+  const packing = ["What should my camper bring?", "Pack the following:", "Sleeping bag", "Pillow", "Flashlight", "Water bottle"];
+  const kept = readPastedText(packing.join("\n"));
+  assert.deepEqual(kept.skippedMenuLines, []);
+  assert.match(kept.entries[0].content, /Sleeping bag\nPillow\nFlashlight\nWater bottle$/);
+
+  // The footer goes; the short packing lines just before it stay.
+  const withFooter = readPastedText([...packing, ...FOOTER].join("\n"));
+  assert.deepEqual(withFooter.skippedMenuLines, FOOTER);
+  assert.equal(withFooter.entries[0].content, kept.entries[0].content);
+});
+
+test("menu lines: stoplist lines are skipped mid-page unless a sentence follows", () => {
+  const text = [
+    ...headedText(3),
+    "Back to top",
+    "Menu",
+    "Our cook plans three hot meals a day and posts the week's menu in the dining hall.",
+    ...headedText(6).slice(6),
+  ].join("\n");
+  const read = readPastedText(text);
+  assert.deepEqual(read.skippedMenuLines, ["Back to top"]);
+  assert.deepEqual(read.entries.map((e) => e.title), ["Sibling Discount", "Homesickness", "Waiting List", "Menu", "Arrival Day", "Departure Day", "Packing List"]);
+});
+
+test("menu lines: 'Keep menu lines' reads the text exactly as before", () => {
+  const text = [...SITE_MENU, ...headedText(4)].join("\n");
+  const read = readPastedText(text, { keepMenuLines: true });
+  assert.deepEqual(read.skippedMenuLines, []);
+  assert.deepEqual(read.entries, extractFaqEntriesFromText(text));
+});
+
+test("menu lines: each pasted page loses its own menu (Research 25 Dec)", () => {
+  const text = [
+    "--- page: Good to know ---", ...SITE_MENU.slice(0, 8), ...headedText(3),
+    "--- page: Health ---", ...RETREAT_MENU, ...HEADED_TOPICS.slice(7, 10).flatMap(([h, a]) => [h, a]),
+  ].join("\n");
+  const read = readPastedText(text);
+  assert.deepEqual(read.entries.map((e) => [e.source, e.title]), [
+    ["Good to know", "Sibling Discount"], ["Good to know", "Homesickness"], ["Good to know", "Waiting List"],
+    ["Health", "Medication"], ["Health", "Food Allergies"], ["Health", "Swimming"],
+  ]);
+  assert.equal(read.skippedMenuLines.length, 8 + RETREAT_MENU.length);
+});
+
+test("menu lines: PR #46's 18-question and 19-heading pages parse the same", () => {
+  const headings = HEADED_TOPICS.flatMap(([h, a]) => [h, a, ""]).join("\n");
+  const questions = ["Frequently Asked Questions", ...HEADED_TOPICS.slice(0, 18).flatMap(([h, a]) => [`What should I know about ${h.toLowerCase()}?`, a])].join("\n");
+  for (const text of [headings, questions]) {
+    const read = readPastedText(text);
+    assert.deepEqual(read.skippedMenuLines, []);
+    assert.deepEqual(read.entries, extractFaqEntriesFromText(text));
+  }
+});
+
+test("menu lines: a page that is only short lines keeps them all", () => {
+  // Nothing follows the run, so there is no content to protect: leave it.
+  assert.deepEqual(stripMenuLines(["Arrival", "Sunday", "Departure", "Saturday"]).skipped, []);
+});
+
+test("menu lines: a stoplist word heading the first section keeps its answer (Codex, PR #48)", () => {
+  const read = readPastedText(
+    ["Skip to content", "Home", "Menu", "Our cook prepares three hot meals every day for all campers.", ...headedText(3)].join("\n")
+  );
+  assert.deepEqual(read.skippedMenuLines, ["Skip to content", "Home"]);
+  assert.deepEqual(read.entries.map((e) => e.title), ["Menu", "Sibling Discount", "Homesickness", "Waiting List"]);
+  assert.match(read.entries[0].content, /three hot meals/);
 });

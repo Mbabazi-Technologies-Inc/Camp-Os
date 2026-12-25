@@ -630,6 +630,22 @@ const MAX_PAGE_NAME_CHARS = 80;
  * for several addresses.
  */
 export function extractPastedPages(raw: string): ImportedEntry[] {
+  return readPastedText(raw).entries;
+}
+
+/** What reading pasted text found, and the website menu lines it left out. */
+export interface PastedRead {
+  entries: ImportedEntry[];
+  /** Lines skipped as website menus, in the order they were pasted. */
+  skippedMenuLines: string[];
+}
+
+/**
+ * Reads pasted text that may hold several pages (see extractPastedPages) and,
+ * unless keepMenuLines is set, first drops each page's website menu lines
+ * (stripMenuLines), so a copied page's navigation doesn't become entries.
+ */
+export function readPastedText(raw: string, options: { keepMenuLines?: boolean } = {}): PastedRead {
   const lines = raw.slice(0, MAX_PASTED_CHARS).replace(/\r\n?/g, "\n").split("\n");
   const pages: Array<{ name?: string; lines: string[] }> = [{ lines: [] }];
   for (const line of lines) {
@@ -641,13 +657,117 @@ export function extractPastedPages(raw: string): ImportedEntry[] {
       pages[pages.length - 1].lines.push(line);
     }
   }
-  return mergeEntries(
-    pages.map((page) =>
-      extractFaqEntriesFromText(page.lines.join("\n")).map((entry) =>
+  const skippedMenuLines: string[] = [];
+  const entries = mergeEntries(
+    pages.map((page) => {
+      let text = page.lines.join("\n");
+      if (!options.keepMenuLines) {
+        const stripped = stripMenuLines(page.lines);
+        skippedMenuLines.push(...stripped.skipped);
+        text = stripped.kept.join("\n");
+      }
+      return extractFaqEntriesFromText(text).map((entry) =>
         page.name ? { ...entry, source: page.name } : entry
-      )
-    )
+      );
+    })
   );
+  return { entries, skippedMenuLines };
+}
+
+/** A pasted line as the parser sees it: spaces squeezed, bullets removed. */
+function cleanPastedLine(line: string): string {
+  return line.replace(/[ \t\u00a0]+/g, " ").replace(/^[\s\-\u2022*\u25b8\u25ba+]+/, "").trim();
+}
+
+/**
+ * Website navigation that is never an answer on its own (Research 25 Dec):
+ * matched as a whole line, any case.
+ */
+const MENU_STOPLIST = new Set(
+  [
+    "skip to content",
+    "skip to main content",
+    "menu",
+    "main menu",
+    "open menu",
+    "close menu",
+    "toggle navigation",
+    "home",
+    "contact",
+    "contact us",
+    "donate",
+    "register",
+    "close",
+    "back to top",
+    "search",
+  ]
+);
+
+/** Menu items are shorter than this. */
+const MAX_MENU_LINE_CHARS = 30;
+
+/** A run of at least this many menu-like lines at a page's edge is a menu. */
+const MIN_MENU_RUN = 3;
+
+const isStoplisted = (line: string) => MENU_STOPLIST.has(line.toLowerCase().replace(/[\s»›>|]+$/, ""));
+
+/** Short, and no sentence punctuation: "Kids", "Summer Camps", "Men's Retreat". */
+const isMenuLike = (line: string) =>
+  isStoplisted(line) ||
+  (line.length < MAX_MENU_LINE_CHARS && !/[.?!:;,]["')\]]*$/.test(line) && !/[.?!]\s/.test(line));
+
+/** A footer line: copyright or policy links, which close a page's menu. */
+const isFooterLine = (line: string) => /©|\bcopyright\b|all rights reserved|privacy policy/i.test(line);
+
+/** A full sentence, as an answer starts: long, or ending in . ? or !. */
+const isSentence = (line: string) => line.length >= 40 || /[.?!]["')\]]*$/.test(line);
+
+/**
+ * Drops a copied web page's menu lines before parsing (Research 25 Dec: camp
+ * pages pasted as text start with up to 30 lines like "Kids", "Donate",
+ * "Beds"). Three rules, all conservative, because a director reviews every
+ * entry and can paste again with menu lines kept:
+ *
+ * 1. A run of 3 or more menu-like lines at the start of the page is skipped,
+ *    except its last line when a sentence follows it, since that line may be
+ *    the first heading ("Sibling Discount" or "Menu" before its paragraph).
+ * 2. In a run of 3 or more menu-like or footer lines at the end of the page,
+ *    lines from the first stoplist or footer line ("Privacy Policy",
+ *    "Contact", "©") on are skipped, so a packing list closing the last
+ *    answer ("Sleeping bag", "Pillow", "Flashlight") stays.
+ * 3. A stoplist line anywhere ("Menu", "Contact") is skipped, unless a
+ *    sentence follows it, when it is a heading ("Menu" before the meals).
+ */
+export function stripMenuLines(rawLines: string[]): { kept: string[]; skipped: string[] } {
+  const lines = rawLines.map(cleanPastedLine).filter(Boolean);
+  const skip = new Array<boolean>(lines.length).fill(false);
+
+  let lead = 0;
+  while (lead < lines.length && isMenuLike(lines[lead])) lead++;
+  if (lead >= MIN_MENU_RUN && lead < lines.length) {
+    // The run's last line is kept when a sentence follows it: it may be the
+    // first heading, even a stoplist word like "Menu" (Codex, PR #48).
+    const keepLast = isSentence(lines[lead]);
+    for (let i = 0; i < (keepLast ? lead - 1 : lead); i++) skip[i] = true;
+  }
+
+  let tail = lines.length;
+  while (tail > lead && (isMenuLike(lines[tail - 1]) || isFooterLine(lines[tail - 1]))) tail--;
+  if (lines.length - tail >= MIN_MENU_RUN) {
+    // Skip from the first stoplist or footer line on, so short answer lines
+    // just before the footer stay with their answer.
+    const cut = lines.findIndex((l, i) => i >= tail && (isStoplisted(l) || isFooterLine(l)));
+    if (cut !== -1) for (let i = cut; i < lines.length; i++) skip[i] = true;
+  }
+
+  lines.forEach((line, i) => {
+    if (isStoplisted(line) && !(lines[i + 1] && isSentence(lines[i + 1]) && !isStoplisted(lines[i + 1]))) skip[i] = true;
+  });
+
+  return {
+    kept: lines.filter((_, i) => !skip[i]),
+    skipped: lines.filter((_, i) => skip[i]),
+  };
 }
 
 /**
@@ -669,7 +789,7 @@ export function extractFaqEntriesFromText(raw: string): ImportedEntry[] {
     .slice(0, MAX_PASTED_CHARS)
     .replace(/\r\n?/g, "\n")
     .split("\n")
-    .map((line) => line.replace(/[ \t\u00a0]+/g, " ").replace(/^[\s\-\u2022*\u25b8\u25ba+]+/, "").trim())
+    .map(cleanPastedLine)
     .filter(Boolean);
 
   const collect = (isTitle: (line: string, next?: string) => boolean) => {
