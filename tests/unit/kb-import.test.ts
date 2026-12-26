@@ -747,3 +747,85 @@ test("menu lines: a stoplist word heading the first section keeps its answer (Co
   assert.deepEqual(read.entries.map((e) => e.title), ["Menu", "Sibling Discount", "Homesickness", "Waiting List"]);
   assert.match(read.entries[0].content, /three hot meals/);
 });
+
+// ---------------------------------------------------------------------------
+// Mid-page and pre-footer clutter (Research 26 Dec). Fixtures are invented,
+// shaped like Medeba's FAQ, Mini-Yo-We's health page and Kawartha's FAQ.
+// ---------------------------------------------------------------------------
+
+test("menu lines: 'Back to Top' between questions is always skipped (Research 26 Dec, Medeba)", () => {
+  const faq = HEADED_TOPICS.slice(0, 5).flatMap(([h, a], i) => [
+    `What should I know about ${h.toLowerCase()}?`,
+    a,
+    ...(i < 4 ? [i % 2 ? "Back to Top ↑" : "Back to Top"] : []),
+  ]);
+  const read = readPastedText(["Frequently Asked Questions", ...faq].join("\n"));
+  assert.equal(read.entries.length, 5);
+  assert.ok(read.entries.every((e) => e.title.startsWith("What should I know about")));
+  assert.ok(read.entries.every((e) => !/Back to Top/i.test(e.content)));
+  assert.deepEqual(read.skippedMenuLines, ["Back to Top", "Back to Top ↑", "Back to Top", "Back to Top ↑"]);
+});
+
+test("menu lines: 'Back to Top' with a », › or > suffix is still skipped before a heading (Codex, PR #52)", () => {
+  for (const link of ["Back to Top »", "Back to top ›", "Back to Top >", "back to top |"]) {
+    const read = readPastedText([...headedText(2), link, ...headedText(8).slice(14)].join("\n"));
+    assert.deepEqual(read.skippedMenuLines, [link]);
+    assert.deepEqual(read.entries.map((e) => e.title), ["Sibling Discount", "Homesickness", "Medication"]);
+    assert.ok(read.entries.every((e) => !/back to top/i.test(e.content)));
+  }
+});
+
+test("menu lines: a photo row and a '(opens in a new tab)' callout don't split an answer (Research 26 Dec, Mini-Yo-We)", () => {
+  const before = "All medication goes to the health centre on arrival in its original labelled container.";
+  const after = "Our nurse gives each dose at meal times and keeps a record that families can ask to see.";
+  const text = [
+    "Health Centre", "A registered nurse lives on site for every session and sees campers each morning.",
+    "Medication", before,
+    "Camp photo", "Camp photo", "Camp photo", "Camp photo", "Camp photo",
+    "Camper Medication Resource PDF (opens in a new tab)",
+    after,
+    "Food Allergies", "Our kitchen prepares separate meals for campers with allergies noted on their forms.",
+  ].join("\n");
+  const read = readPastedText(text);
+  assert.deepEqual(read.entries.map((e) => e.title), ["Health Centre", "Medication", "Food Allergies"]);
+  assert.equal(read.entries[1].content, `${before}\n${after}`);
+  assert.deepEqual(read.skippedMenuLines, [
+    "Camp photo", "Camp photo", "Camp photo", "Camp photo", "Camp photo",
+    "Camper Medication Resource PDF (opens in a new tab)",
+  ]);
+  // Single placeholders and image file names go too.
+  assert.deepEqual(stripMenuLines(["Medication", before, "Photo", "image 2", "nurse-station.jpg", after]).kept, ["Medication", before, after]);
+});
+
+// About 15 link lines after the last answer and before the footer.
+const LINK_BLOCK = [
+  "For Parents", "Summer Camp Registration Portal", "Camper Forms", "Dates and Rates",
+  "For Educators", "Outdoor Education", "School Programs",
+  "For Visitors", "Directions", "Rentals",
+  "For Our Supporters", "Ways to Give", "Annual Report", "Volunteer", "Careers",
+];
+
+test("menu lines: a link block after the last answer is skipped, footer or not (Research 26 Dec, Kawartha)", () => {
+  const page = headedText(HEADED_TOPICS.length);
+  for (const footer of [FOOTER, []]) {
+    const read = readPastedText([...page, ...LINK_BLOCK, ...footer].join("\n"));
+    assert.deepEqual(read.entries, extractFaqEntriesFromText(page.join("\n")));
+    assert.equal(read.entries.at(-1)?.title, "Staff Training");
+    assert.deepEqual(read.skippedMenuLines, [...LINK_BLOCK, ...footer]);
+  }
+});
+
+test("menu lines: a list a question or colon leads into still stays before the footer", () => {
+  const items = ["Sleeping bag", "Pillow", "Flashlight", "Water bottle"];
+  const faq = [
+    ...HEADED_TOPICS.slice(0, 3).flatMap(([h, a]) => [`What about ${h.toLowerCase()}?`, a]),
+    "What should my camper bring?", ...items,
+  ];
+  const read = readPastedText([...faq, ...FOOTER].join("\n"));
+  assert.deepEqual(read.skippedMenuLines, FOOTER);
+  assert.equal(read.entries.at(-1)?.content, items.join("\n"));
+  // A list after a sentence that ends in a full stop is read as a link block;
+  // the director sees it under "Skipped" and can keep menu lines.
+  const afterSentence = readPastedText(["Medication", HEADED_TOPICS[7][1], ...items, ...FOOTER].join("\n"));
+  assert.deepEqual(afterSentence.skippedMenuLines, [...items, ...FOOTER]);
+});

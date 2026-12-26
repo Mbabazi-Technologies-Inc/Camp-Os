@@ -698,10 +698,24 @@ const MENU_STOPLIST = new Set(
     "donate",
     "register",
     "close",
-    "back to top",
     "search",
   ]
 );
+
+/** Image file names longer than this are left alone. */
+const MAX_FILE_NAME_CHARS = 80;
+
+/**
+ * Lines that are never content, whatever follows them (Research 26 Dec): a
+ * "Back to Top" link between FAQ questions (Medeba repeats it 4 times), a
+ * link callout ending "(opens in a new tab)" (Mini-Yo-We's medication PDF),
+ * and image placeholders ("Photo", "image 3", "cabin.jpg").
+ */
+const isAlwaysSkipped = (line: string) =>
+  /^(back to( the)? top|return to top|scroll to top|top)$/i.test(line.replace(/[\s\u2191^\u25b2\u2b06»›>|]+$/u, "")) ||
+  /\((opens|open) in (a )?new (tab|window)\)$/i.test(line) ||
+  /^(image|photo|picture|photograph|img|gallery image)( \d+)?$/i.test(line) ||
+  (line.length < MAX_FILE_NAME_CHARS && /^[\w.-]+\.(jpe?g|png|gif|webp|svg|avif)$/i.test(line));
 
 /** Menu items are shorter than this. */
 const MAX_MENU_LINE_CHARS = 30;
@@ -709,12 +723,27 @@ const MAX_MENU_LINE_CHARS = 30;
 /** A run of at least this many menu-like lines at a page's edge is a menu. */
 const MIN_MENU_RUN = 3;
 
-const isStoplisted = (line: string) => MENU_STOPLIST.has(line.toLowerCase().replace(/[\s»›>|]+$/, ""));
+const isStoplisted = (line: string) =>
+  isAlwaysSkipped(line) || MENU_STOPLIST.has(line.toLowerCase().replace(/[\s»›>|]+$/, ""));
 
 /** Short, and no sentence punctuation: "Kids", "Summer Camps", "Men's Retreat". */
 const isMenuLike = (line: string) =>
   isStoplisted(line) ||
   (line.length < MAX_MENU_LINE_CHARS && !/[.?!:;,]["')\]]*$/.test(line) && !/[.?!]\s/.test(line));
+
+/** Link lines in a block after the last answer are at most this long. */
+const MAX_LINK_LINE_CHARS = 60;
+
+/**
+ * A link line in a block after the last answer: like a menu item, but link
+ * text there runs longer ("Summer Camp Registration Portal", Research 26 Dec).
+ */
+const isLinkLike = (line: string) =>
+  isMenuLike(line) ||
+  (line.length <= MAX_LINK_LINE_CHARS &&
+    line.split(" ").length <= 8 &&
+    !/[.?!:;,]["')\]]*$/.test(line) &&
+    !/[.?!]\s/.test(line));
 
 /** A footer line: copyright or policy links, which close a page's menu. */
 const isFooterLine = (line: string) => /©|\bcopyright\b|all rights reserved|privacy policy/i.test(line);
@@ -735,8 +764,15 @@ const isSentence = (line: string) => line.length >= 40 || /[.?!]["')\]]*$/.test(
  *    lines from the first stoplist or footer line ("Privacy Policy",
  *    "Contact", "©") on are skipped, so a packing list closing the last
  *    answer ("Sleeping bag", "Pillow", "Flashlight") stays.
+ *    The short lines before that footer are skipped too when they don't
+ *    belong to a list: the line before them doesn't introduce one (end in
+ *    ":" or "?"). That catches link blocks after the last answer, like
+ *    "For Parents" / "Summer Camp Registration Portal" (Research 26 Dec).
  * 3. A stoplist line anywhere ("Menu", "Contact") is skipped, unless a
  *    sentence follows it, when it is a heading ("Menu" before the meals).
+ * 4. Some lines are skipped anywhere, whatever follows (isAlwaysSkipped):
+ *    "Back to Top", "(opens in a new tab)" callouts, image placeholders. So
+ *    is a row of 3 or more identical short lines (a photo row's alt text).
  */
 export function stripMenuLines(rawLines: string[]): { kept: string[]; skipped: string[] } {
   const lines = rawLines.map(cleanPastedLine).filter(Boolean);
@@ -752,16 +788,31 @@ export function stripMenuLines(rawLines: string[]): { kept: string[]; skipped: s
   }
 
   let tail = lines.length;
-  while (tail > lead && (isMenuLike(lines[tail - 1]) || isFooterLine(lines[tail - 1]))) tail--;
+  while (tail > lead && (isLinkLike(lines[tail - 1]) || isFooterLine(lines[tail - 1]))) tail--;
   if (lines.length - tail >= MIN_MENU_RUN) {
     // Skip from the first stoplist or footer line on, so short answer lines
     // just before the footer stay with their answer.
-    const cut = lines.findIndex((l, i) => i >= tail && (isStoplisted(l) || isFooterLine(l)));
+    let cut = lines.findIndex((l, i) => i >= tail && (isStoplisted(l) || isFooterLine(l)));
+    // Short lines before the footer (or the page end) that no list intro
+    // leads into are a link block, not the end of the last answer
+    // (Research 26 Dec, Kawartha).
+    const blockEnd = cut === -1 ? lines.length : cut;
+    const introducesList = /[:?]["')\]]*$/.test(lines[tail - 1] ?? "");
+    if (blockEnd - tail >= MIN_MENU_RUN && tail > lead && !introducesList) cut = tail;
     if (cut !== -1) for (let i = cut; i < lines.length; i++) skip[i] = true;
   }
 
+  // A row of identical short lines: repeated image alt text, never an answer.
+  for (let i = 0; i < lines.length; ) {
+    let j = i;
+    while (j < lines.length && lines[j] === lines[i]) j++;
+    if (j - i >= MIN_MENU_RUN && isMenuLike(lines[i])) for (let k = i; k < j; k++) skip[k] = true;
+    i = j;
+  }
+
   lines.forEach((line, i) => {
-    if (isStoplisted(line) && !(lines[i + 1] && isSentence(lines[i + 1]) && !isStoplisted(lines[i + 1]))) skip[i] = true;
+    if (isAlwaysSkipped(line)) skip[i] = true;
+    else if (isStoplisted(line) && !(lines[i + 1] && isSentence(lines[i + 1]) && !isStoplisted(lines[i + 1]))) skip[i] = true;
   });
 
   return {
