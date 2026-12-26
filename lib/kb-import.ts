@@ -712,7 +712,7 @@ const MAX_FILE_NAME_CHARS = 80;
  * and image placeholders ("Photo", "image 3", "cabin.jpg").
  */
 const isAlwaysSkipped = (line: string) =>
-  /^(back to( the)? top|return to top|scroll to top|top)$/i.test(line.replace(/[\s\u2191^\u25b2\u2b06]+$/u, "")) ||
+  /^(back to( the)? top|return to top|scroll to top|top)$/i.test(line.replace(/[\s\u2191^\u25b2\u2b06»›>|]+$/u, "")) ||
   /\((opens|open) in (a )?new (tab|window)\)$/i.test(line) ||
   /^(image|photo|picture|photograph|img|gallery image)( \d+)?$/i.test(line) ||
   (line.length < MAX_FILE_NAME_CHARS && /^[\w.-]+\.(jpe?g|png|gif|webp|svg|avif)$/i.test(line));

@@ -766,6 +766,15 @@ test("menu lines: 'Back to Top' between questions is always skipped (Research 26
   assert.deepEqual(read.skippedMenuLines, ["Back to Top", "Back to Top ↑", "Back to Top", "Back to Top ↑"]);
 });
 
+test("menu lines: 'Back to Top' with a », › or > suffix is still skipped before a heading (Codex, PR #52)", () => {
+  for (const link of ["Back to Top »", "Back to top ›", "Back to Top >", "back to top |"]) {
+    const read = readPastedText([...headedText(2), link, ...headedText(8).slice(14)].join("\n"));
+    assert.deepEqual(read.skippedMenuLines, [link]);
+    assert.deepEqual(read.entries.map((e) => e.title), ["Sibling Discount", "Homesickness", "Medication"]);
+    assert.ok(read.entries.every((e) => !/back to top/i.test(e.content)));
+  }
+});
+
 test("menu lines: a photo row and a '(opens in a new tab)' callout don't split an answer (Research 26 Dec, Mini-Yo-We)", () => {
   const before = "All medication goes to the health centre on arrival in its original labelled container.";
   const after = "Our nurse gives each dose at meal times and keeps a record that families can ask to see.";
