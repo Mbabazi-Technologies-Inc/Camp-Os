@@ -1,8 +1,15 @@
 import { todayISODate } from "@/lib/dates";
 import { getOpenAIClient } from "@/lib/openai";
 import { isOpenAIConfigured } from "@/lib/env";
-import { analyzeOffline } from "./offline";
 import { resolveSources, selectKnowledge, type KnowledgeSource } from "./kb-select";
+import { analyzeOffline, gradeUrgency } from "./offline";
+import {
+  SENSITIVE_HOLDING_DRAFT,
+  categoryForSensitive,
+  scanEmail,
+  sensitiveSummary,
+  type SensitiveKind,
+} from "./sensitive";
 import type { EmailCategory, EmailUrgency } from "@/lib/supabase/database.types";
 
 export interface KnowledgeSnippet {
@@ -26,9 +33,12 @@ export interface EmailAnalysis {
   suggested_task: SuggestedTask | null;
   /**
    * The knowledge-base entries the draft's facts came from (#37). Only entries
-   * the writer was actually given can appear. Empty when none matched.
+   * the writer was actually given can appear. Empty when none matched,
+   * null when the reply was not written from camp answers at all.
    */
-  sources: KnowledgeSource[];
+  sources: KnowledgeSource[] | null;
+  /** Set when the sensitive-content guard kept this email away from the model. */
+  sensitive?: SensitiveKind[];
 }
 
 export type { KnowledgeSource };
@@ -77,6 +87,42 @@ export function buildKnowledgeBase(
   return selectKnowledge(query, snippets);
 }
 
+/**
+ * Added to the prompt for tier-2 emails: a general question about medical,
+ * payment or incident policy. The reply quotes the camp's published policy and
+ * never invites the family to email private details.
+ */
+export const POLICY_QUESTION_NOTE =
+  "NOTE: This is a general question about camp policy on a sensitive topic (health, payment or incidents). " +
+  "Answer only from the camp knowledge base. Do not ask the sender to email a child's health, payment or " +
+  "incident details; if they need to share any, point them to the camp's forms or to a phone call with the director.";
+
+/** The analysis returned for an email the guard flagged; built without the model. */
+export function sensitiveAnalysis(
+  senderName: string | null,
+  kinds: SensitiveKind[],
+  text = ""
+): EmailAnalysis {
+  const category = categoryForSensitive(kinds);
+  // Sensitive emails are at least "high"; local rules can raise them to
+  // "urgent" (e.g. "emergency", "call immediately") so they keep the urgent badge.
+  const urgency: EmailUrgency = gradeUrgency(text, category) === "urgent" ? "urgent" : "high";
+  return {
+    category,
+    urgency,
+    summary: sensitiveSummary(kinds),
+    draft: SENSITIVE_HOLDING_DRAFT,
+    suggested_task: {
+      title: senderName
+        ? `Reply personally to ${senderName} (sensitive email)`
+        : "Reply personally to a sensitive email",
+      due_date: null,
+    },
+    sources: null,
+    sensitive: kinds,
+  };
+}
+
 export async function analyzeAndDraftEmail(input: {
   originalEmail: string;
   senderName?: string | null;
@@ -84,6 +130,22 @@ export async function analyzeAndDraftEmail(input: {
   knowledgeBase: KnowledgeSnippet[];
   instructions?: string;
 }): Promise<EmailAnalysis> {
+  // Sensitive-content guard, tier 1: a family's own medical, payment and
+  // incident details never go to the model. The director handles these
+  // personally. General policy questions (tier 2) are drafted as usual.
+  const scan = scanEmail({
+    subject: input.subject,
+    body: input.originalEmail,
+    instructions: input.instructions,
+  });
+  if (scan.sensitive) {
+    return sensitiveAnalysis(
+      input.senderName ?? null,
+      scan.kinds,
+      [input.subject, input.originalEmail].filter(Boolean).join("\n")
+    );
+  }
+
   // No key configured: fall back to deterministic rules so the assistant can
   // still be walked through end to end.
   if (!isOpenAIConfigured()) {
@@ -105,6 +167,7 @@ export async function analyzeAndDraftEmail(input: {
     input.instructions
       ? `ADDITIONAL INSTRUCTIONS FROM THE DIRECTOR:\n${input.instructions.slice(0, 2000)}`
       : null,
+    scan.policyTopics.length > 0 ? POLICY_QUESTION_NOTE : null,
   ]
     .filter(Boolean)
     .join("\n\n");
