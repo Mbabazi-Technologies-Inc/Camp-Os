@@ -31,14 +31,14 @@ export default async function TaskDetailPage({
 
   if (!task) notFound();
 
-  const { role } = await requireCamp();
+  const { role, readsInbox } = await requireCamp();
   const { data: staff } = await supabase.from("staff").select("*").order("first_name", { ascending: true });
   const assignee = (staff ?? []).find((m) => m.id === task.assigned_to);
   const { data: routine } = task.routine_id
     ? await supabase.from("routines").select("*").eq("id", task.routine_id).maybeSingle()
     : { data: null };
 
-  const { data: sourceEmail } = task.source_email_id
+  const { data: sourceEmail } = readsInbox && task.source_email_id
     ? await supabase
         .from("email_drafts")
         .select("id, sender_name, sender_email, ai_summary, subject")

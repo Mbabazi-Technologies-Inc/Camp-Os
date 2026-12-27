@@ -33,7 +33,7 @@ export default async function AppLayout({
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("camp_id, role, full_name")
+    .select("camp_id, role, full_name, inbox_access")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -54,12 +54,15 @@ export default async function AppLayout({
   if (profile?.camp_id) await ensureRoutineTasks(today);
   const me = profile?.camp_id ? await getMyStaff() : null;
   const isDirector = profile?.role === "director";
+  const readsInbox = isDirector || profile?.inbox_access === true;
   const mineFilter = myTasksFilter(isDirector, me);
 
   // Counts shown as badges in the navigation, so staff can see what's
   // waiting without opening each section.
   const [{ count: draftCount }, { count: dueTaskCount }] = await Promise.all([
-    supabase.from("email_drafts").select("id", { count: "exact", head: true }).eq("status", "pending"),
+    readsInbox
+      ? supabase.from("email_drafts").select("id", { count: "exact", head: true }).eq("status", "pending")
+      : Promise.resolve({ count: 0 }),
     supabase
       .from("tasks")
       .select("id", { count: "exact", head: true })
@@ -82,7 +85,7 @@ export default async function AppLayout({
     { label: "Today", detail: "What needs you", href: "/dashboard", group: "Page" },
     { label: "My tasks", detail: "Tasks for you", href: "/tasks", group: "Page" },
     ...(isDirector ? [{ label: "Team tasks", detail: "Everyone's progress and routines", href: "/tasks/team", group: "Page" }] : []),
-    { label: "Inbox", detail: "Replies to check", href: "/email-assistant", group: "Page" },
+    ...(readsInbox ? [{ label: "Inbox", detail: "Replies to check", href: "/email-assistant", group: "Page" }] : []),
     { label: "Retreat groups", detail: "Bookings", href: "/groups", group: "Page" },
     { label: "People", detail: "Campers, guardians and staff", href: "/people", group: "Page" },
     { label: "Camp answers", detail: "What replies are written from", href: "/knowledge-base", group: "Page" },
@@ -123,6 +126,7 @@ export default async function AppLayout({
         userName={me ? `${me.first_name} ${me.last_name}` : userName}
         roleLabel={roleLabel}
         badges={badges}
+        readsInbox={readsInbox}
         status={me ? statusOf(me, today) : null}
       />
       <TopBar campName={campName} />
@@ -130,7 +134,7 @@ export default async function AppLayout({
         <ChannelRail channels={channels} />
         <MainFrame>{children}</MainFrame>
       </div>
-      <BottomNav badges={badges} />
+      <BottomNav badges={badges} readsInbox={readsInbox} />
       <QuickSwitcher destinations={destinations} />
       <ChatNotifier initialUnread={badges["/chat"]} />
       <Suspense fallback={null}>

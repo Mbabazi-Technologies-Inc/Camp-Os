@@ -560,7 +560,8 @@ begin
 end $$;
 commit;
 
--- Staff A.
+-- Staff A, whom director A has let into the inbox.
+update public.profiles set inbox_access = true where id = 'aaaaaaaa-0000-0000-0000-000000000002';
 begin;
 set local role authenticated;
 set local request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000002';

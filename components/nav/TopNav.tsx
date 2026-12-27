@@ -6,7 +6,7 @@ import { ChevronDown } from "lucide-react";
 import { signOut } from "@/app/login/actions";
 import { NotificationToggle } from "@/components/chat/ChatNotifier";
 import { brand } from "@/lib/brand";
-import { NAV_ITEMS } from "./nav-items";
+import { NAV_ITEMS, navFor } from "./nav-items";
 import { QuickSwitcherIconButton } from "./QuickSwitcher";
 import { StatusPicker } from "./StatusPicker";
 
@@ -16,12 +16,14 @@ export function TopNav({
   userName,
   roleLabel,
   badges = {},
+  readsInbox,
   status = null,
 }: {
   campName: string | null;
   userName: string;
   roleLabel: string;
   badges?: Record<string, number>;
+  readsInbox: boolean;
   /** My status for today, if I've set one. */
   status?: { emoji: string; text: string } | null;
 }) {
@@ -32,7 +34,7 @@ export function TopNav({
         {brand.name}
       </Link>
       <nav aria-label="Main" className="order-3 flex w-full flex-wrap gap-0.5 font-semibold xl:order-none xl:w-auto xl:flex-1 xl:justify-center">
-        {NAV_ITEMS.map(({ href, label }) => {
+        {navFor(NAV_ITEMS, readsInbox).map(({ href, label }) => {
           const active = pathname.startsWith(href);
           const count = badges[href] ?? 0;
           return (

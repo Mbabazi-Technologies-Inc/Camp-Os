@@ -1243,6 +1243,54 @@ revoke all on function public.remove_member(uuid), public.can_message_directly(u
 grant execute on function public.remove_member(uuid), public.can_message_directly(uuid[]) to authenticated;
 
 -- ---------------------------------------------------------------------------
+-- The parent inbox. Parents write about health, payments and family matters, so
+-- only directors, and the staff a director has chosen, can open it.
+-- ---------------------------------------------------------------------------
+alter table public.profiles add column if not exists inbox_access boolean not null default false;
+
+create or replace function public.can_read_inbox()
+returns boolean language sql security definer set search_path = public stable as $$
+  select public.user_camp_id() is not null and exists (
+    select 1 from public.profiles where id = auth.uid() and (role = 'director' or inbox_access));
+$$;
+
+drop policy if exists "Members manage their camp email drafts" on public.email_drafts;
+drop policy if exists "Chosen people manage their camp email drafts" on public.email_drafts;
+create policy "Chosen people manage their camp email drafts" on public.email_drafts
+  for all using (camp_id = public.user_camp_id() and public.can_read_inbox())
+  with check (camp_id = public.user_camp_id() and public.can_read_inbox());
+
+-- A director lets someone open the inbox, or stops them. Returns false when
+-- there was nobody to change.
+create or replace function public.set_inbox_access(p_user uuid, p_allowed boolean)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare camp uuid := public.user_camp_id();
+begin
+  if camp is null or not public.is_camp_director() then
+    raise exception 'Only directors can choose who opens the inbox' using errcode = '42501';
+  end if;
+  update public.profiles set inbox_access = coalesce(p_allowed, false)
+  where id = p_user and camp_id = camp and role = 'staff';
+  return found;
+end;
+$$;
+
+-- Leaving a camp gives up its inbox, so being invited back doesn't restore it.
+create or replace function public.forget_inbox_access()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if new.camp_id is distinct from old.camp_id then new.inbox_access := false; end if;
+  return new;
+end;
+$$;
+drop trigger if exists profiles_forget_inbox on public.profiles;
+create trigger profiles_forget_inbox before update on public.profiles
+  for each row execute procedure public.forget_inbox_access();
+
+revoke all on function public.can_read_inbox(), public.set_inbox_access(uuid, boolean) from public, anon;
+grant execute on function public.can_read_inbox(), public.set_inbox_access(uuid, boolean) to authenticated;
+
+-- ---------------------------------------------------------------------------
 -- TRUNCATE ignores row level security, so nobody signed in may hold it, on
 -- these tables or on any added later.
 -- ---------------------------------------------------------------------------

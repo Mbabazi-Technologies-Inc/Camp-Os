@@ -46,7 +46,7 @@ export default function PrivacyPage() {
       </Clause>
       <Clause title="Who can see it">
         <p>
-          Only people the camp has invited. One camp can&apos;t see another&apos;s records, and the database itself enforces that.
+          Only people the camp has invited. Families&apos; emails are open only to directors and the staff they choose. One camp can&apos;t see another&apos;s records, and the database itself enforces that.
           The keys to a connected Google account can&apos;t be read by anyone who signs in.
         </p>
       </Clause>

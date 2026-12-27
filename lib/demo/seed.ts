@@ -230,6 +230,7 @@ export function buildSeed(): Record<string, DemoRow[]> {
         full_name: DEMO_FULL_NAME,
         camp_id: DEMO_CAMP_ID,
         role: "director",
+        inbox_access: false,
         created_at: isoTime(-60 * 24 * 30),
       },
       {
@@ -237,6 +238,7 @@ export function buildSeed(): Record<string, DemoRow[]> {
         full_name: "Dana Brooks",
         camp_id: DEMO_CAMP_ID,
         role: "staff",
+        inbox_access: false,
         created_at: isoTime(-60 * 24 * 12),
       },
     ],

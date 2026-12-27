@@ -128,6 +128,22 @@ export async function removeMember(memberId: string) {
   saved("Removed. They can't see your camp any more.");
 }
 
+/** Lets a member of staff open the parent inbox, or stops them. */
+export async function setInboxAccess(memberId: string, allowed: boolean) {
+  // Not requireWritableCamp: a director can always take access away.
+  const { supabase, campId, role } = allowed ? await requireWritableCamp() : await requireCamp();
+  if (role !== "director") fail("Only directors can choose who opens the inbox.");
+  if (isSupabaseConfigured()) {
+    const { data: changed, error } = await supabase.rpc("set_inbox_access", { p_user: memberId, p_allowed: allowed });
+    if (error || !changed) fail("Couldn't change that. Please try again.");
+  } else {
+    // The demo has no database functions.
+    await supabase.from("profiles").update({ inbox_access: allowed }).eq("id", memberId).eq("camp_id", campId);
+  }
+  revalidatePath("/", "layout");
+  saved(allowed ? "Saved. They can now open the inbox." : "Saved. They can't open the inbox any more.");
+}
+
 export async function disconnectGmail() {
   const { supabase, campId, role } = await requireWritableCamp();
   if (role !== "director") fail("Only directors can disconnect Gmail.");

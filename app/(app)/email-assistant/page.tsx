@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { requireCamp } from "@/lib/auth";
+import { requireInbox } from "@/lib/auth";
 import { syncGmailInbox } from "./actions";
 import { formatRelativeTime } from "@/lib/dates";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -22,7 +22,7 @@ export default async function EmailAssistantPage({
   searchParams: Promise<{ notice?: string; error?: string; show?: string }>;
 }) {
   const { notice, error, show } = await searchParams;
-  const { supabase, campId } = await requireCamp();
+  const { supabase, campId } = await requireInbox();
 
   const [{ data: pending }, { data: history }, { data: gmailAccount }] = await Promise.all([
     supabase.from("email_drafts").select("*").eq("camp_id", campId).eq("status", "pending").order("created_at", { ascending: false }),

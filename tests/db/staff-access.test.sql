@@ -81,6 +81,54 @@ begin
 end $$;
 commit;
 
+-- The parent inbox: closed to staff until their own director opens it.
+insert into public.email_drafts (camp_id, original_email, subject) select c, 'from a parent', 'C mail' from public._cd;
+begin;
+set local role authenticated;
+select public._as('cccccccc-0000-0000-0000-000000000002');
+do $$
+declare n int;
+begin
+  if exists (select 1 from public.email_drafts) then raise exception 'staff can read parent emails'; end if;
+  update public.email_drafts set status = 'approved';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'staff changed a parent email'; end if;
+  delete from public.email_drafts;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'staff deleted a parent email'; end if;
+  perform public._refused('staff adding an email', format(
+    'insert into public.email_drafts (camp_id, original_email) values (%L, ''x'')', (select c from public._cd)));
+  perform public._refused('staff letting themselves in', 'select public.set_inbox_access(auth.uid(), true)');
+  perform public._refused('staff marking their own sign-in', 'update public.profiles set inbox_access = true where id = auth.uid()');
+end $$;
+commit;
+begin;
+set local role authenticated;
+select public._as('dddddddd-0000-0000-0000-000000000001');
+do $$ begin
+  if public.set_inbox_access('cccccccc-0000-0000-0000-000000000002', true) then raise exception 'director D opened camp C''s inbox'; end if;
+  if exists (select 1 from public.email_drafts where subject = 'C mail') then raise exception 'director D reads camp C mail'; end if;
+end $$;
+commit;
+begin;
+set local role authenticated;
+select public._as('cccccccc-0000-0000-0000-000000000001');
+do $$ begin
+  if not exists (select 1 from public.email_drafts where subject = 'C mail') then raise exception 'a director cannot read the inbox'; end if;
+  if not public.set_inbox_access('cccccccc-0000-0000-0000-000000000002', true)
+     or not public.set_inbox_access('cccccccc-0000-0000-0000-000000000003', true) then
+    raise exception 'a director could not open the inbox to staff';
+  end if;
+end $$;
+commit;
+begin;
+set local role authenticated;
+select public._as('cccccccc-0000-0000-0000-000000000002');
+do $$ begin
+  if (select count(*) from public.email_drafts) <> 1 then raise exception 'chosen staff cannot read the inbox, or see too much'; end if;
+end $$;
+commit;
+
 -- Another camp's director can't remove camp C's people or see its staff.
 begin;
 set local role authenticated;
@@ -108,7 +156,7 @@ set local role authenticated;
 select public._as('cccccccc-0000-0000-0000-000000000002');
 do $$ begin
   if exists (select 1 from public.campers) or exists (select 1 from public.camps) or exists (select 1 from public.messages)
-     or exists (select 1 from public.staff) then
+     or exists (select 1 from public.staff) or exists (select 1 from public.email_drafts) then
     raise exception 'someone whose access ended still sees the camp';
   end if;
 end $$;
@@ -143,6 +191,9 @@ do $$ begin
   if (select camp_id from public.profiles where id = 'cccccccc-0000-0000-0000-000000000003') is distinct from (select c from public._cd)
      or (select profile_id from public.staff where first_name = 'Toni') is distinct from 'cccccccc-0000-0000-0000-000000000003'::uuid then
     raise exception 'inviting someone again did not restore their access';
+  end if;
+  if (select inbox_access from public.profiles where id = 'cccccccc-0000-0000-0000-000000000003') then
+    raise exception 'inviting someone again also gave them back the inbox';
   end if;
 end $$;
 

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalendarDays, ClipboardList, Mail, MessagesSquare, Moon, Phone, Plus, Sparkles, Trees, Users } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import { requireCamp } from "@/lib/auth";
 import { updateRetreatGroup, deleteRetreatGroup, addGroupTask, addPrepList, confirmGroup } from "../actions";
 import { TaskItem } from "@/components/tasks/TaskItem";
 import { Input, Select } from "@/components/ui/Field";
@@ -40,7 +40,7 @@ export default async function RetreatGroupPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const supabase = await createClient();
+  const { supabase, readsInbox } = await requireCamp();
   const { data: group } = await supabase.from("retreat_groups").select("*").eq("id", id).maybeSingle();
 
   if (!group) notFound();
@@ -51,11 +51,9 @@ export default async function RetreatGroupPage({
     supabase.from("tasks").select("*").eq("retreat_group_id", group.id).order("due_date", { ascending: true }),
     supabase.from("staff").select("*").order("first_name", { ascending: true }),
   ]);
-  const { data: sourceEmail } = await supabase
-    .from("email_drafts")
-    .select("id")
-    .eq("retreat_group_id", group.id)
-    .maybeSingle();
+  const { data: sourceEmail } = readsInbox
+    ? await supabase.from("email_drafts").select("id").eq("retreat_group_id", group.id).maybeSingle()
+    : { data: null };
   const { data: recent } = channel
     ? await supabase
         .from("messages")
