@@ -29,5 +29,5 @@ Supabase (auth + Postgres with RLS), OpenAI. Product plan and milestones: `SPEC.
 - Don't log email bodies or camper/guardian records.
 - The product name is a working name: it lives only in `lib/brand.ts` (use `brand.name`).
   `tests/unit/brand.test.ts` fails if it, or "Mill Stream", is hard-coded elsewhere in
-  `app/`, `components/` or `lib/` (the demo camp in `lib/demo/` is made up; `tests/unit/offline.test.ts` keeps real camp names out).
+  `app/`, `components/` or `lib/` (demo data in `lib/demo/` may say Mill Stream).
 - Work on `claude/*` branches and open PRs. Never push to `main`.
