@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LayoutGrid as LayoutGridIcon } from "lucide-react";
-import { BookOpen, ChevronRight, LogOut, Settings, Trees, Users } from "lucide-react";
+import { ChevronRight, MessagesSquare, LogOut, Settings, Trees, Users } from "lucide-react";
 import { signOut } from "@/app/login/actions";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
@@ -9,9 +8,9 @@ import { Card } from "@/components/ui/Card";
 export const metadata: Metadata = { title: "More" };
 
 const LINKS = [
-  { href: "/groups", label: "Retreats", description: "Bookings and groups", icon: Trees },
+  { href: "/chat", label: "Team chat", description: "Channels, groups and direct messages", icon: MessagesSquare },
+  { href: "/groups", label: "Groups", description: "Bookings and groups", icon: Trees },
   { href: "/people", label: "People", description: "Campers, guardians and staff", icon: Users },
-  { href: "/knowledge-base", label: "Knowledge", description: "Policies, schedules and answers", icon: BookOpen },
   { href: "/settings", label: "Settings", description: "Camp, Gmail and your account", icon: Settings },
 ];
 
@@ -19,7 +18,7 @@ const LINKS = [
 export default function MorePage() {
   return (
     <div>
-      <PageHeader icon={LayoutGridIcon} eyebrow="Camp office" title="More" />
+      <PageHeader title="More" />
       <Card>
         <ul className="divide-y divide-border">
           {LINKS.map(({ href, label, description, icon: Icon }) => (

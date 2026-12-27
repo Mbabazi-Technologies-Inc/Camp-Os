@@ -22,12 +22,15 @@ const DEMO_ENV = {
 
 export default defineConfig({
   testDir: "tests/e2e",
+  // Every test shares the server's one demo camp, and one of them resets it.
+  workers: 1,
   timeout: 60_000,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? "github" : "list",
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
     trace: "retain-on-failure",
+    permissions: ["clipboard-read", "clipboard-write"],
   },
   projects: [
     {
