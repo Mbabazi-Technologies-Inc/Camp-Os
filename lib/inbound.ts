@@ -19,6 +19,8 @@ export interface InboundEmail {
   messageId: string | null;
   /** An out-of-office or similar automatic message, or marked as spam. */
   automatic: boolean;
+  /** The provider checked the signature: it really came from the "From" domain. */
+  senderVerified: boolean;
 }
 
 type Json = Record<string, unknown>;
@@ -82,6 +84,11 @@ export function parseInbound(payload: unknown): InboundEmail | null {
 
   const body = (text(mail.TextBody).trim() || htmlToText(text(mail.HtmlBody))).slice(0, MAX_EMAIL_CHARS);
   const autoSubmitted = (headers.get("auto-submitted") ?? "no").toLowerCase();
+  // Postmark adds SpamAssassin's results. DKIM_VALID_AU means signed by the "From"
+  // domain itself. A sender could add this header too, so every copy must agree.
+  const checks = list(mail.Headers).filter((h) => text(h.Name).toLowerCase() === "x-spam-tests");
+  const senderVerified =
+    checks.length > 0 && checks.every((h) => text(h.Value).split(/[\s,]+/).includes("DKIM_VALID_AU"));
   const email: InboundEmail = {
     recipients: [...new Set(recipients)],
     fromName: text(from.Name).trim() || null,
@@ -90,6 +97,7 @@ export function parseInbound(payload: unknown): InboundEmail | null {
     body,
     messageId: (headers.get("message-id") || text(mail.MessageID)).trim().slice(0, 500) || null,
     automatic: autoSubmitted.startsWith("auto-replied") || /^yes/i.test(headers.get("x-spam-status") ?? ""),
+    senderVerified,
   };
   return unwrapForward(email);
 }
@@ -125,6 +133,8 @@ export function unwrapForward(email: InboundEmail): InboundEmail {
     ...email,
     fromName: name && !name.includes("@") ? name : null,
     fromEmail: address,
+    // The signature was the forwarder's, not this person's.
+    senderVerified: false,
     subject: found.subject || (email.subject ?? "").replace(/^\s*(fwd?|fw)\s*:\s*/i, "") || null,
     body,
   };
@@ -132,10 +142,11 @@ export function unwrapForward(email: InboundEmail): InboundEmail {
 
 /**
  * Gmail checks that you own an address before forwarding to it, by emailing a
- * link there. Returns that link, only if it really goes to Google.
+ * link there. Returns that link, only if the email really came from Google and the
+ * link goes there. Otherwise a stranger could have the director approve their inbox.
  */
 export function gmailConfirmLink(email: InboundEmail): string | null {
-  if (email.fromEmail !== "forwarding-noreply@google.com") return null;
+  if (email.fromEmail !== "forwarding-noreply@google.com" || !email.senderVerified) return null;
   for (const match of email.body.matchAll(/https:\/\/[^\s<>"')]+/g)) {
     try {
       const url = new URL(match[0]);

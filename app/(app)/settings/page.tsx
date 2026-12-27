@@ -164,7 +164,7 @@ export default async function SettingsPage({
               <ol className="mt-2 list-decimal space-y-1.5 pl-5">
                 <li>On a computer, open Gmail, then Settings, then See all settings.</li>
                 <li>Open Forwarding and POP/IMAP, and choose Add a forwarding address.</li>
-                <li>Paste the address above. Come back to this page and press Confirm with Google when it appears.</li>
+                <li>Paste the address above. Come back to this page and press Confirm with Google when it appears. If it doesn&apos;t, choose Resend email in Gmail.</li>
                 <li>In Gmail, choose Forward a copy of incoming mail, keep Gmail&apos;s copy in the inbox, and save.</li>
               </ol>
             </details>
@@ -320,6 +320,13 @@ export default async function SettingsPage({
                   <span className="text-muted">What was saved, and who approved each reply</span>
                 </span>
                 <LinkButton href="/records" variant="secondary">Open</LinkButton>
+              </li>
+              <li className="flex items-center justify-between gap-3 py-4">
+                <span>
+                  <span className="block font-semibold">Share sample emails</span>
+                  <span className="text-muted">Help improve replies, with families&apos; details hidden</span>
+                </span>
+                <LinkButton href="/settings/sample" variant="secondary">Choose</LinkButton>
               </li>
             </ul>
           </section>

@@ -55,12 +55,34 @@ test("an email forwarded by hand is credited to the family, not the director", (
 });
 
 test("only a real Google link is offered for confirming", () => {
-  const from = (body: string, address = "forwarding-noreply@google.com") => ({ fromEmail: address, body }) as InboundEmail;
+  const from = (body: string, address = "forwarding-noreply@google.com", senderVerified = true) =>
+    ({ fromEmail: address, body, senderVerified }) as InboundEmail;
   const good = "https://mail-settings.google.com/mail/vf-%5Babc%5D-xyz";
   assert.equal(gmailConfirmLink(from(`To allow, click:\n${good}\n`)), good);
   assert.equal(gmailConfirmLink(from("https://mail-settings.google.com.evil.example/mail/vf-1")), null);
   assert.equal(gmailConfirmLink(from("https://mail.google.com/other")), null);
   assert.equal(gmailConfirmLink(from(good, "someone@example.com")), null);
+  assert.equal(gmailConfirmLink(from(good, undefined, false)), null);
+});
+
+const SIGNED = { Name: "X-Spam-Tests", Value: "DKIM_SIGNED,DKIM_VALID,DKIM_VALID_AU,SPF_PASS" };
+
+test("someone pretending to be Google can't put their own link in front of the director", async () => {
+  const { log, send } = fakeStore();
+  const claim = (Headers: unknown[]) => ({
+    ...fixture("plain"),
+    FromFull: { Email: "forwarding-noreply@google.com" },
+    TextBody: "https://mail-settings.google.com/mail/vf-1",
+    Headers,
+  });
+  // Signed by some other domain, not checked at all, or with a made-up result added.
+  const otherDomain = { Name: "X-Spam-Tests", Value: "DKIM_SIGNED,DKIM_VALID,SPF_PASS" };
+  for (const headers of [[otherDomain], [], [SIGNED, otherDomain], [otherDomain, SIGNED]]) {
+    assert.equal((await send(claim(headers))).status, 200);
+  }
+  assert.ok(!log.some((l) => l.startsWith("link") || l.startsWith("save")));
+  await send(claim([SIGNED]));
+  assert.ok(log.includes("link camp-a"));
 });
 
 test("the password is checked, and a blank one never works", () => {
@@ -130,7 +152,7 @@ test("after the trial the email is still kept, but no reply is written", async (
 
 test("Google's confirmation, out-of-office notes and unreadable posts never become emails", async () => {
   const { log, send } = fakeStore();
-  await send({ ...fixture("plain"), FromFull: { Email: "forwarding-noreply@google.com" }, TextBody: "https://mail-settings.google.com/mail/vf-1" });
+  await send({ ...fixture("plain"), FromFull: { Email: "forwarding-noreply@google.com" }, TextBody: "https://mail-settings.google.com/mail/vf-1", Headers: [SIGNED] });
   await send({ ...fixture("plain"), Headers: [{ Name: "Auto-Submitted", Value: "auto-replied" }] });
   assert.ok(log.includes("link camp-a"));
   assert.ok(!log.some((l) => l.startsWith("save")));

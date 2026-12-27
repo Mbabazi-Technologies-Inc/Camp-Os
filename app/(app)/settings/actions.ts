@@ -8,7 +8,7 @@ import { closeCamp } from "@/lib/delete-camp";
 import { isStripeConfigured, isSupabaseConfigured } from "@/lib/env";
 import { revokeGoogleAccess } from "@/lib/google-tokens";
 import { getStripe } from "@/lib/stripe/client";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient, createServerStore } from "@/lib/supabase/admin";
 import { field } from "@/lib/form";
 import { brand } from "@/lib/brand";
 import { parsePortalUrl } from "@/lib/registration-portal";
@@ -175,9 +175,11 @@ export async function updateRetention(formData: FormData) {
 }
 
 export async function clearForwardingLink() {
-  const { supabase, campId, role } = await requireWritableCamp();
+  const { campId, role } = await requireWritableCamp();
   if (role !== "director") fail("Only directors can change this.");
-  await supabase.from("camps").update({ forwarding_confirm_url: null }).eq("id", campId);
+  // Only the server may change this link, because every director is shown it.
+  const { error } = await createServerStore().from("camps").update({ forwarding_confirm_url: null }).eq("id", campId);
+  if (error) fail("Couldn't save that. Please try again.");
   saved("Done. New emails will arrive in your inbox.");
 }
 

@@ -117,3 +117,38 @@ test("staff can't open the board page or change the camp's settings", async ({ p
   await expect(page.getByRole("button", { name: "Save contacts" })).toHaveCount(0);
   await expect(page.getByText("Delete this camp")).toHaveCount(0);
 });
+
+test("sharing a sample: families are hidden, and it waits for the director to check", async ({ page }) => {
+  await startDemo(page);
+  await page.goto("/settings/sample");
+  // Ann Wu's email is private, so it can't be chosen.
+  await expect(page.getByRole("main")).not.toContainText(/peanut/i);
+  await expect(page.getByRole("main")).not.toContainText(/Jordan|Maya|Tanya|Northgate/);
+
+  const button = page.getByRole("button", { name: "Download the file" });
+  await expect(button).toBeDisabled();
+  await page.getByRole("checkbox", { name: /Early pickup Friday/ }).check();
+  await page.getByLabel(/Change anything that could identify/).fill("Could I collect my child at 3?");
+  await page.getByRole("checkbox", { name: /I've read each one/ }).check();
+  const download = page.waitForEvent("download");
+  await button.click();
+  let text = "";
+  for await (const chunk of await (await download).createReadStream()) text += chunk;
+  expect(text).toContain("Could I collect my child at 3?");
+  expect(text).not.toMatch(/Jordan|Maya/);
+
+  await page.context().addCookies([{ name: "millstream_demo_view_as", value: "demo-staff-2", url: new URL(page.url()).origin }]);
+  await page.goto("/settings/sample");
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByText("Share sample emails")).toHaveCount(0);
+});
+
+test("a page that isn't there says so and offers a way back", async ({ page }) => {
+  await startDemo(page);
+  await page.goto("/email-assistant/long-gone");
+  await expect(page.getByText("We couldn't find that page")).toBeVisible();
+  await page.getByRole("link", { name: "Go to Today" }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+  expect((await page.goto("/no-such-page"))?.status()).toBe(404);
+  await expect(page.getByText("We couldn't find that page")).toBeVisible();
+});
