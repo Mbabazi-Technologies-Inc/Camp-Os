@@ -64,6 +64,10 @@ begin
     update public.camps set inbound_address = 'taken' where id = a;
     raise exception '% changed the forwarding address', who;
   exception when insufficient_privilege then null; end;
+  begin
+    update public.camps set forwarding_confirm_url = 'https://evil.example' where id = a;
+    raise exception '% set the link directors are asked to press', who;
+  exception when insufficient_privilege then null; end;
 
   if exists (select 1 from public.ai_usage where camp_id = b) then raise exception '% can see camp B AI usage', who; end if;
   begin
@@ -104,6 +108,22 @@ where id = 'eeeeeeee-0000-0000-0000-000000000001';
 update public.email_drafts set status = 'approved' where id = 'eeeeeeee-0000-0000-0000-000000000002';
 update public.email_drafts set approved_at = '2020-01-01', approved_by_name = 'Someone else'
 where id = 'eeeeeeee-0000-0000-0000-000000000002';
+
+-- Staff can't unmark a private email to keep its text from being cleared.
+update public.email_drafts set sensitive_kinds = null, body_removed_at = now()
+where id = 'eeeeeeee-0000-0000-0000-000000000001';
+do $$
+declare d record;
+begin
+  select * into d from public.email_drafts where id = 'eeeeeeee-0000-0000-0000-000000000001';
+  if d.sensitive_kinds is distinct from array['medical'] or d.body_removed_at is not null then
+    raise exception 'staff unmarked a private email: %', d;
+  end if;
+  -- Checking the email again may still add a kind.
+  update public.email_drafts set sensitive_kinds = array['payment'] where id = d.id;
+  select * into d from public.email_drafts where id = d.id;
+  if not (d.sensitive_kinds @> array['medical', 'payment']) then raise exception 'a new kind was lost: %', d; end if;
+end $$;
 commit;
 
 do $$
