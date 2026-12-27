@@ -7,6 +7,8 @@ import { createClient } from "@/lib/supabase/server";
 import { requireCamp } from "@/lib/auth";
 import { updateTask, deleteTask, toggleTaskStatus, toggleChecklistItem } from "../actions";
 import { Input, Textarea, Select, Label } from "@/components/ui/Field";
+import { DatePicker } from "@/components/ui/DatePicker";
+import { TimePicker } from "@/components/ui/TimePicker";
 import { ConfirmButton } from "@/components/ui/ConfirmButton";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { Badge } from "@/components/ui/Badge";
@@ -204,11 +206,11 @@ export default async function TaskDetailPage({
               )}
               <div>
                 <Label htmlFor="due_date">Due date</Label>
-                <Input id="due_date" name="due_date" type="date" defaultValue={task.due_date ?? ""} />
+                <DatePicker id="due_date" name="due_date" label="Due date" value={task.due_date ?? ""} />
               </div>
               <div>
                 <Label htmlFor="due_time">Due by</Label>
-                <Input id="due_time" name="due_time" type="time" defaultValue={task.due_time ?? ""} />
+                <TimePicker id="due_time" name="due_time" label="Due by" value={task.due_time ?? ""} />
               </div>
               <div>
                 <Label htmlFor="priority">Priority</Label>

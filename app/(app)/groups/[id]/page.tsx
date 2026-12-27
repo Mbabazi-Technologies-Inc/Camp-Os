@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { updateRetreatGroup, deleteRetreatGroup, addGroupTask, addPrepList, confirmGroup } from "../actions";
 import { TaskItem } from "@/components/tasks/TaskItem";
 import { Input, Select } from "@/components/ui/Field";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { staffActiveOn } from "@/lib/routines";
 import { campISODate, formatRelativeTime, todayISODate } from "@/lib/dates";
 import { ConfirmButton } from "@/components/ui/ConfirmButton";
@@ -293,7 +294,7 @@ export default async function RetreatGroupPage({
                   </option>
                 ))}
             </Select>
-            <Input name="due_date" type="date" defaultValue={suggestedDue} aria-label="Due" />
+            <DatePicker name="due_date" label="Due" value={suggestedDue} />
             <SubmitButton pendingText="…">
               <Plus size={16} /> Add
             </SubmitButton>

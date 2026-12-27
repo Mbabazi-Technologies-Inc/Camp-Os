@@ -82,8 +82,8 @@ test("demo: a rental email becomes a reply, a booking and a planned stay", async
 
   await expect(page.locator("#edited_draft")).toHaveValue(/\$95 per person/);
   await expect(page.locator("#edited_draft")).toHaveValue(/confirm whether those dates are open/);
-  await expect(page.locator("#booking_arrival")).toHaveValue(/-04-09$/);
-  await expect(page.locator("#booking_departure")).toHaveValue(/-04-11$/);
+  await expect(page.locator('[name="booking_arrival"]')).toHaveValue(/-04-09$/);
+  await expect(page.locator('[name="booking_departure"]')).toHaveValue(/-04-11$/);
   await expect(page.locator("#booking_headcount")).toHaveValue("40");
   await page.locator("#booking_name").fill(group);
   await page.getByRole("button", { name: "Looks good, copy" }).click();

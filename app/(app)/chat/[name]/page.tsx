@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight, Check, CheckCheck, ChevronLeft, Megaphone, Hash, ListChecks, MessageSquareReply, Pin, PinOff, Trees, X } from "lucide-react";
+import { ArrowRight, Check, CheckCheck, ChevronLeft, Megaphone, ListChecks, MessageSquareReply, Pin, PinOff, Trees, X } from "lucide-react";
 import { requireCamp } from "@/lib/auth";
 import { announcementAudience, canSee, channelLabel, ensureGroupChannels, markChannelRead, otherMember } from "@/lib/chat";
 import { campISODate, formatDateRange, nightsBetween, todayISODate } from "@/lib/dates";
@@ -10,7 +10,9 @@ import { loginIdFor, statusOf } from "@/lib/chat";
 import { initials } from "@/lib/initials";
 import { RETREAT_STATUS_LABELS, RETREAT_STATUS_STYLES, TASK_PRIORITY_LABELS } from "@/lib/labels";
 import { Badge } from "@/components/ui/Badge";
+import { LinkButton } from "@/components/ui/Button";
 import { Input, Label, Select } from "@/components/ui/Field";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { Composer } from "@/components/chat/Composer";
 import { LiveRefresh } from "@/components/chat/LiveRefresh";
@@ -122,9 +124,6 @@ export default async function ChannelPage({
   };
   const mentionable = staff.map((m) => `${m.first_name} ${m.last_name}`);
 
-  // Who's been talking here, for the header.
-  const voices = [...new Map(messages.filter((m) => m.kind === "user").map((m) => [m.author_name, m])).values()].slice(-4);
-
   const makingTaskFrom = taskFromId ? messages.find((m) => m.id === taskFromId && !m.task_id) : undefined;
 
   // Threads: replies hang off the message they answer and stay out of the main feed.
@@ -141,8 +140,21 @@ export default async function ChannelPage({
       const status = statusOf(m, today);
       return { name: `${m.first_name} ${m.last_name}`, detail: status ? `${status.emoji} ${status.text}` : (m.role ?? m.team ?? "") };
     });
-  const isGroup = channel.kind === "retreat_group";
-  const Icon = isGroup ? Trees : Hash;
+  const dmStatus = dmWith && statusOf(dmWith, today);
+  const nights = group && nightsBetween(group.arrival_date, group.departure_date);
+  // The one line under the name: who this person is, when the group is here, or what the channel is for.
+  const about = isDirect
+    ? [dmStatus && `${dmStatus.emoji} ${dmStatus.text}`, dmWith?.role, dmWith?.team].filter(Boolean).join(", ") || "Direct message"
+    : group
+      ? [
+          formatDateRange(group.arrival_date, group.departure_date),
+          nights && `${nights} ${nights === 1 ? "night" : "nights"}`,
+          group.headcount !== null && `${group.headcount} people`,
+          group.contact_name,
+        ]
+          .filter(Boolean)
+          .join(", ")
+      : channel.description;
   const QUICK_REACTIONS = ["👍", "✅", "👀", "🙏"];
 
   // Messages grouped under day dividers.
@@ -158,112 +170,55 @@ export default async function ChannelPage({
     <div className="flex min-h-[calc(100dvh-3.5rem)] md:min-h-screen">
       <section className="flex min-w-0 flex-1 flex-col">
         {/* Channel header */}
-        <div className="sticky top-14 z-10 md:top-0">
-        <header className="flex items-center gap-3 border-b border-border bg-surface/95 px-4 py-3 backdrop-blur md:px-6">
-          <Link href="/chat" aria-label="All channels" className="-ml-1 rounded-lg p-1 text-muted hover:bg-surface-muted md:hidden">
-            <ChevronLeft size={20} />
-          </Link>
-          {isDirect ? (
-            <span
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[15px] font-bold text-white"
-              style={{ background: colourFor(label) }}
-            >
-              {initials(label)}
-            </span>
-          ) : (
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
-              <Icon size={18} />
-            </span>
-          )}
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-base font-bold text-foreground">{label}</h1>
-            <p className="truncate text-[15px] text-muted">
-              {isDirect
-                ? [
-                    dmWith && statusOf(dmWith, today) && `${statusOf(dmWith, today)!.emoji} ${statusOf(dmWith, today)!.text}`,
-                    dmWith?.role,
-                    dmWith?.team,
-                  ]
-                    .filter(Boolean)
-                    .join(", ") || "Direct message"
-                : channel.description}
-            </p>
-          </div>
-          <div className="hidden -space-x-1.5 sm:flex">
-            {voices.map((m) => (
-              <span
-                key={m.id}
-                title={m.author_name ?? ""}
-                className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-surface text-[13px] font-bold text-white"
-                style={{ background: colourFor(m.author_name ?? "") }}
-              >
-                {initials(m.author_name ?? "?")}
-              </span>
-            ))}
-          </div>
-          {group && (
-            <Link
-              href={`/groups/${group.id}`}
-              className="hidden shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-base font-semibold text-foreground hover:bg-surface-muted sm:inline-flex"
-            >
-              Open booking <ArrowRight size={14} />
+        <div className="sticky top-14 z-10 bg-background px-4 pb-3 pt-2 md:top-0 md:px-6 md:pt-5">
+          <header className="flex items-center gap-3">
+            <Link href="/chat" aria-label="All channels" className="-ml-2 flex h-11 w-9 shrink-0 items-center justify-center rounded-full text-foreground hover:bg-surface md:hidden">
+              <ChevronLeft size={22} />
             </Link>
+            {isDirect && (
+              <span
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-base font-bold text-white"
+                style={{ background: colourFor(label) }}
+              >
+                {initials(label)}
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-3">
+                <h1 className="truncate text-2xl font-bold leading-tight tracking-[-0.03em] text-foreground md:text-3xl">{group?.name ?? label}</h1>
+                {group && (
+                  <span className="hidden shrink-0 sm:block">
+                    <Badge className={RETREAT_STATUS_STYLES[group.status]}>{RETREAT_STATUS_LABELS[group.status]}</Badge>
+                  </span>
+                )}
+              </div>
+              {about && <p className="mt-0.5 truncate text-base text-muted">{about}</p>}
+            </div>
+            {group && (
+              <LinkButton href={`/groups/${group.id}`} variant="secondary" className="shrink-0 max-sm:px-4">
+                <span className="max-sm:sr-only">Open booking</span> <ArrowRight size={16} aria-hidden />
+              </LinkButton>
+            )}
+          </header>
+
+          {/* The pinned message stays in view while you scroll */}
+          {pinned && (
+            <div className="mt-3 flex items-start gap-2.5 rounded-2xl bg-accent-soft py-1 pl-4 pr-1.5">
+              <Pin size={15} className="mt-2.5 shrink-0 text-warning" aria-hidden />
+              <details className="group/pin min-w-0 flex-1 py-1.5 text-base">
+                <summary className="cursor-pointer list-none truncate text-foreground group-open/pin:whitespace-normal [&::-webkit-details-marker]:hidden">
+                  <span className="font-semibold">Pinned:</span> {pinned.body}
+                </summary>
+                <p className="text-[15px] text-muted">Pinned message from {pinned.author_name}</p>
+              </details>
+              <form action={togglePin.bind(null, channel.id, pinned.id)}>
+                <button type="submit" aria-label="Unpin" title="Unpin" className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-foreground">
+                  <PinOff size={15} />
+                </button>
+              </form>
+            </div>
           )}
-        </header>
-
-        {/* The pinned message stays in view while you scroll */}
-        {pinned && (
-          <div className="flex items-center gap-2.5 border-b border-accent/20 bg-accent-soft/90 px-4 py-1.5 backdrop-blur md:px-6">
-            <Pin size={13} className="shrink-0 text-warning" />
-            <details className="group/pin min-w-0 flex-1 text-base">
-              <summary className="cursor-pointer list-none truncate text-foreground group-open/pin:whitespace-normal [&::-webkit-details-marker]:hidden">
-                <span className="font-semibold">Pinned:</span> {pinned.body}
-              </summary>
-              <p className="pb-1 text-[15px] text-muted">Pinned message from {pinned.author_name}</p>
-            </details>
-            <form action={togglePin.bind(null, channel.id, pinned.id)}>
-              <button type="submit" aria-label="Unpin" title="Unpin" className="rounded-lg p-1 text-muted hover:bg-surface hover:text-foreground">
-                <PinOff size={13} />
-              </button>
-            </form>
-          </div>
-        )}
         </div>
-
-        {/* The booking this channel is about */}
-        {group && (
-          <Link
-            href={`/groups/${group.id}`}
-            className="mx-4 mt-3 flex items-center gap-4 rounded-2xl border border-border bg-surface px-4 py-3 transition-colors hover:border-primary/40 md:mx-6"
-          >
-            {group.arrival_date && (
-              <span className="w-12 shrink-0 rounded-xl bg-forest-soft py-1 text-center text-forest">
-                <span className="block text-[13px] font-bold">
-                  {new Date(group.arrival_date + "T00:00:00").toLocaleDateString("en-US", { month: "short" })}
-                </span>
-                <span className="block text-lg font-bold leading-tight">
-                  {new Date(group.arrival_date + "T00:00:00").getDate()}
-                </span>
-              </span>
-            )}
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-semibold text-foreground">{group.name}</span>
-              <span className="block truncate text-base text-muted">
-                {formatDateRange(group.arrival_date, group.departure_date)}
-                {nightsBetween(group.arrival_date, group.departure_date) !== null &&
-                  `, ${nightsBetween(group.arrival_date, group.departure_date)} nights`}
-                {group.contact_name && `, ${group.contact_name}`}
-              </span>
-            </span>
-            <Badge className={RETREAT_STATUS_STYLES[group.status]}>{RETREAT_STATUS_LABELS[group.status]}</Badge>
-            {group.headcount !== null && (
-              <span className="hidden text-center sm:block">
-                <span className="block text-lg font-bold leading-tight text-foreground">{group.headcount}</span>
-                <span className="block text-[15px] text-muted">people</span>
-              </span>
-            )}
-          </Link>
-        )}
 
         {/* Conversation */}
         <div className="flex-1 px-4 pb-2 pt-2 md:px-6">
@@ -619,7 +574,7 @@ export default async function ChannelPage({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label htmlFor="task-due">Due</Label>
-                <Input id="task-due" name="due_date" type="date" defaultValue={today} />
+                <DatePicker id="task-due" name="due_date" label="Due" value={today} />
               </div>
               <div>
                 <Label htmlFor="task-priority">Priority</Label>

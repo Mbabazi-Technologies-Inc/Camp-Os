@@ -6,6 +6,7 @@ import { useFormStatus } from "react-dom";
 import { ChevronDown, ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input, Label, Select, Textarea } from "@/components/ui/Field";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { DraftSources, type DraftSource } from "@/components/email/DraftSources";
 import { bookingsDuring, type BookingDates, type GroupEnquiry } from "@/lib/enquiry";
 import { EMAIL_CATEGORY_LABELS, EMAIL_URGENCY_LABELS } from "@/lib/labels";
@@ -206,11 +207,21 @@ export function EmailCheck({
                     </div>
                     <div className="min-w-0">
                       <Label htmlFor="booking_arrival">Arrives</Label>
-                      <Input id="booking_arrival" name="booking_arrival" type="date" value={arrival} onChange={(e) => setArrival(e.target.value)} />
+                      <DatePicker
+                        id="booking_arrival"
+                        name="booking_arrival"
+                        label="Arrives"
+                        value={arrival}
+                        onChange={(date) => {
+                          setArrival(date);
+                          // A stay can't end before it starts, so ask for the leaving date again.
+                          if (departure && date > departure) setDeparture("");
+                        }}
+                      />
                     </div>
                     <div className="min-w-0">
                       <Label htmlFor="booking_departure">Leaves</Label>
-                      <Input id="booking_departure" name="booking_departure" type="date" min={arrival || undefined} value={departure} onChange={(e) => setDeparture(e.target.value)} />
+                      <DatePicker id="booking_departure" name="booking_departure" label="Leaves" min={arrival || undefined} value={departure} onChange={setDeparture} />
                     </div>
                     <div>
                       <Label htmlFor="booking_headcount">People</Label>

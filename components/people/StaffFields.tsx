@@ -1,4 +1,5 @@
 import { Input, Label, Select, Textarea } from "@/components/ui/Field";
+import { DatePicker } from "@/components/ui/DatePicker";
 import type { Database } from "@/lib/supabase/database.types";
 
 type Staff = Database["public"]["Tables"]["staff"]["Row"];
@@ -51,7 +52,7 @@ export function StaffFields({ member, teams }: { member?: Staff; teams: string[]
         </div>
         <div className="hidden group-has-[.season-summer:checked]/staff:block">
           <Label htmlFor="access_ends">Access ends</Label>
-          <Input id="access_ends" name="access_ends" type="date" defaultValue={member?.access_ends ?? ""} />
+          <DatePicker id="access_ends" name="access_ends" label="Access ends" value={member?.access_ends ?? ""} />
         </div>
         <label className="col-span-2 flex items-center gap-2.5 rounded-xl border border-border px-3 py-2.5 text-base">
           <input

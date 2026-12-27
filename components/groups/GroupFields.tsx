@@ -1,4 +1,5 @@
 import { Input, Select, Textarea, Label } from "@/components/ui/Field";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { RETREAT_STATUS_LABELS } from "@/lib/labels";
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -25,11 +26,11 @@ export function GroupFields({ group }: { group?: Group }) {
         </div>
         <div>
           <Label htmlFor="arrival_date">Arrives</Label>
-          <Input id="arrival_date" name="arrival_date" type="date" defaultValue={group?.arrival_date ?? ""} />
+          <DatePicker id="arrival_date" name="arrival_date" label="Arrives" value={group?.arrival_date ?? ""} />
         </div>
         <div>
           <Label htmlFor="departure_date">Leaves</Label>
-          <Input id="departure_date" name="departure_date" type="date" defaultValue={group?.departure_date ?? ""} />
+          <DatePicker id="departure_date" name="departure_date" label="Leaves" value={group?.departure_date ?? ""} />
         </div>
         <div className="col-span-2 sm:col-span-1">
           <Label htmlFor="headcount">Headcount</Label>
