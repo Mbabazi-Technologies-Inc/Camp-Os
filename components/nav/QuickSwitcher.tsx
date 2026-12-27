@@ -9,7 +9,7 @@ export type Destination = { label: string; detail: string; href: string; group: 
 /**
  * Press ⌘K (Ctrl+K on Windows) anywhere to jump to a channel, person,
  * retreat group or tool by typing a few letters, like Slack's "Jump to".
- * The sidebar's "Jump to…" button opens it too.
+ * The search button opens it too.
  */
 export function QuickSwitcher({ destinations }: { destinations: Destination[] }) {
   const router = useRouter();
@@ -121,31 +121,16 @@ export function QuickSwitcher({ destinations }: { destinations: Destination[] })
   );
 }
 
-/** A button that opens the switcher (for the sidebar). */
-export function QuickSwitcherButton({ className = "" }: { className?: string }) {
-  return (
-    <button
-      type="button"
-      onClick={() => window.dispatchEvent(new Event("open-quick-switcher"))}
-      className={className}
-    >
-      <Search size={14} />
-      <span className="flex-1 text-left">Jump to…</span>
-      <kbd className="rounded bg-white/10 px-1.5 text-[10px]">⌘K</kbd>
-    </button>
-  );
-}
-
-/** The phone's search icon in the top bar. */
+/** The search button in the top menu. */
 export function QuickSwitcherIconButton() {
   return (
     <button
       type="button"
       aria-label="Jump to"
       onClick={() => window.dispatchEvent(new Event("open-quick-switcher"))}
-      className="flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-surface-muted hover:text-foreground"
+      className="flex h-11 w-11 items-center justify-center rounded-full text-foreground hover:bg-primary-soft"
     >
-      <Search size={18} />
+      <Search size={20} />
     </button>
   );
 }

@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
 
 async function startDemo(page: import("@playwright/test").Page) {
   await page.goto("/login");
-  await page.getByRole("button", { name: "Explore the demo" }).click();
+  await page.getByRole("button", { name: "Open the demo" }).click();
   await expect(page).toHaveURL(/\/dashboard/);
 }
 

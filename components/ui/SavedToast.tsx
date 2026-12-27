@@ -43,9 +43,9 @@ export function SavedToast() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-x-0 bottom-24 z-30 flex justify-center px-4 md:bottom-6 md:left-64"
+      className="fixed inset-x-0 bottom-24 z-30 flex justify-center px-4"
     >
-      <div className="flex items-center gap-2.5 rounded-full bg-[#0f2f37] py-2.5 pl-4 pr-2 text-sm font-medium text-white shadow-dock">
+      <div className="flex items-center gap-2.5 rounded-full bg-primary py-2.5 pl-4 pr-2 text-sm font-medium text-white shadow-dock">
         <CheckCircle2 size={17} className="text-glow" />
         {message}
         <button

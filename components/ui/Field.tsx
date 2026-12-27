@@ -1,7 +1,7 @@
 import { forwardRef, type InputHTMLAttributes, type TextareaHTMLAttributes, type SelectHTMLAttributes } from "react";
 
 const fieldBase =
-  "w-full rounded-xl border border-border bg-surface px-3 h-11 text-base text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary disabled:opacity-50";
+  "w-full rounded-xl border border-primary/30 bg-surface px-3 h-11 text-base text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary disabled:opacity-50";
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
   ({ className = "", ...props }, ref) => (
@@ -40,7 +40,7 @@ export function Label({
   htmlFor?: string;
 }) {
   return (
-    <label htmlFor={htmlFor} className="text-sm font-medium text-foreground mb-1.5 block">
+    <label htmlFor={htmlFor} className="text-sm font-semibold text-foreground mb-1.5 block">
       {children}
     </label>
   );

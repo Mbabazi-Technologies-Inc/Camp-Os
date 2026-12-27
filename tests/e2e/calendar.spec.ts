@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 // to connect Google Calendar when no Google credentials are configured.
 test("demo: Home shows the calendar agenda and Settings offers Google Calendar", async ({ page }) => {
   await page.goto("/login");
-  await page.getByRole("button", { name: "Explore the demo" }).click();
+  await page.getByRole("button", { name: "Open the demo" }).click();
   await expect(page).toHaveURL(/\/dashboard/);
 
   await expect(page.getByText("Coming up on the calendar")).toBeVisible();

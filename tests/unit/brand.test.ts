@@ -56,6 +56,6 @@ test("no file in app/, components/ or lib/ hard-codes the product name or Mill S
 test("the scan does catch the name where it is allowed (so it isn't silently passing)", () => {
   const brandFile = join(ROOT, "lib", "brand.ts");
   assert.match(readFileSync(brandFile, "utf8"), FORBIDDEN[0].pattern);
-  const demoSeed = join(ROOT, "lib", "demo", "seed.ts");
-  assert.match(readFileSync(demoSeed, "utf8"), FORBIDDEN[1].pattern);
+  // The demo camp is made up now, so check the second pattern on known text.
+  assert.match("Mill Stream Bible Camp", FORBIDDEN[1].pattern);
 });

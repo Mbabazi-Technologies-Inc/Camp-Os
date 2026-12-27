@@ -2,10 +2,7 @@ import Link from "next/link";
 import { signIn, signUp } from "./actions";
 import { Button } from "@/components/ui/Button";
 import { Input, Label } from "@/components/ui/Field";
-import { Card } from "@/components/ui/Card";
-import { BrandMark } from "@/components/Brand";
 import { isSupabaseConfigured } from "@/lib/env";
-import { Mail, Sparkles, FlaskConical } from "lucide-react";
 import type { Metadata } from "next";
 import { brand } from "@/lib/brand";
 
@@ -29,178 +26,82 @@ export default async function LoginPage({
   const demoMode = !isSupabaseConfigured();
 
   return (
-    <div className="flex-1 flex min-h-screen">
-      {/* Brand panel (desktop) */}
-      <div className="hidden lg:flex lg:w-[44%] bg-stream text-white flex-col justify-between p-10 relative overflow-hidden">
-        <div className="absolute -right-16 -top-20 h-72 w-72 rounded-full bg-white/10" aria-hidden />
-        <div className="absolute right-10 top-40 h-32 w-32 rounded-full bg-white/10" aria-hidden />
-        <svg
-          className="absolute bottom-0 inset-x-0 w-full text-white/10"
-          viewBox="0 0 400 60"
-          preserveAspectRatio="none"
-          aria-hidden
-        >
-          <path d="M0 35 Q 50 15, 100 35 T 200 35 T 300 35 T 400 35 V 60 H 0 Z" fill="currentColor" />
-          <path d="M0 47 Q 50 30, 100 47 T 200 47 T 300 47 T 400 47 V 60 H 0 Z" fill="currentColor" />
-        </svg>
-
-        <div className="relative flex items-center gap-2.5">
-          <BrandMark tone="glass" />
-          <div>
-            <p className="font-semibold leading-tight tracking-tight">{brand.name}</p>
-            <p className="text-xs text-white/70 leading-tight">{brand.tagline}</p>
-          </div>
+    <main className="flex min-h-screen flex-1 flex-col lg:flex-row">
+      <section className="flex flex-col justify-between gap-10 bg-primary px-6 py-8 text-white lg:w-[56%] lg:px-16 lg:py-12">
+        <p className="text-xl font-bold tracking-[-0.02em]">{brand.name}</p>
+        <div>
+          <h1 className="max-w-2xl text-[44px] font-bold leading-none tracking-[-0.045em] lg:text-[80px]">
+            Less time on email. More time with campers.
+          </h1>
+          <p className="mt-5 max-w-xl text-lg lg:mt-7 lg:text-xl">
+            {`${brand.name} `}writes the reply from your camp&apos;s own answers. You check it. Nothing is ever sent for you.
+          </p>
         </div>
+        <p className="hidden text-[#c5d9ce] lg:block">A product of Mbabazi Technologies Inc.</p>
+      </section>
 
-        <div className="relative">
-          <h2 className="text-3xl font-semibold tracking-tight leading-snug">
-            Less time at the desk.
-            <br />
-            More time at the waterfront.
-          </h2>
-          <ul className="mt-6 space-y-3 text-sm text-white/85">
-            <li className="flex items-start gap-2.5">
-              <Sparkles size={17} className="mt-0.5 shrink-0" />
-              AI triages parent emails and drafts warm, accurate replies from your camp&apos;s own policies.
-            </li>
-            <li className="flex items-start gap-2.5">
-              <Mail size={17} className="mt-0.5 shrink-0" />
-              Forward or paste a parent email, review the drafted reply, approve it, and copy
-              it into your email. Nothing is ever sent for you.
-            </li>
-          </ul>
-        </div>
-
-        <p className="relative text-xs text-white/60">&copy; {new Date().getFullYear()} {brand.name}</p>
-      </div>
-
-      {/* Form panel */}
-      <div className="flex-1 flex flex-col items-center justify-center px-4 py-10 bg-background">
-        <div className="w-full max-w-sm">
-          <div className="mb-8 text-center lg:text-left">
-            <div className="mx-auto lg:mx-0 mb-3 w-fit">
-              <BrandMark size="lg" />
-            </div>
-            <p className="text-sm font-semibold text-primary tracking-tight mb-1">{brand.name}</p>
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-              {mode === "signin" ? "Welcome back" : `Create your ${brand.name} account`}
-            </h1>
-            <p className="text-sm text-muted mt-1">{brand.tagline}</p>
-          </div>
-
+      <section className="flex flex-1 flex-col justify-center px-6 py-10 lg:px-16">
+        <div className="w-full max-w-md">
           {demoMode && (
-            <div className="mb-5 rounded-2xl bg-accent-soft border border-accent/20 p-4">
-              <p className="text-sm font-medium text-foreground flex items-center gap-1.5">
-                <FlaskConical size={15} className="text-accent" />
-                Demo mode
-              </p>
-              <p className="text-sm text-muted mt-1">
-                No database is connected yet, so the app is running on sample camp
-                data. Sign in with anything - or just press the button - to look around.
-              </p>
-              <form action={signIn} className="mt-3">
-                <Button type="submit" className="w-full">
-                  Explore the demo
-                </Button>
+            <div className="mb-9 border-b border-[#b4c8bd] pb-9">
+              <h2 className="text-[32px] font-bold leading-tight tracking-[-0.03em]">Try it with a made-up camp</h2>
+              <p className="mb-5 mt-2">No sign-up. Please don&apos;t enter real family details.</p>
+              <form action={signIn}>
+                <Button type="submit" variant="main" size="lg" className="w-full sm:w-auto">Open the demo</Button>
               </form>
             </div>
           )}
 
-          <Card className="p-6">
-            {params.notice && (
-              <p className="mb-4 rounded-lg bg-primary-soft text-primary text-sm px-3 py-2">
-                {params.notice}
-              </p>
-            )}
-            {params.error && (
-              <p className="mb-4 rounded-lg bg-danger-soft text-danger text-sm px-3 py-2">
-                {params.error}
-              </p>
-            )}
+          <h2 className={demoMode ? "text-xl font-bold" : "text-[32px] font-bold leading-tight tracking-[-0.03em]"}>
+            {mode === "signup" ? "Create your account" : demoMode ? `Already using ${brand.name}?` : "Sign in"}
+          </h2>
 
-            {mode === "signin" ? (
-              <form action={signIn} className="space-y-4">
-                <input type="hidden" name="redirectTo" value={redirectTo} />
-                <div>
-                  <Label htmlFor="email">Email</Label>
-                  <Input id="email" name="email" type="email" autoComplete="email" required />
-                </div>
-                <div>
-                  <Label htmlFor="password">Password</Label>
-                  <Input
-                    id="password"
-                    name="password"
-                    type="password"
-                    autoComplete="current-password"
-                    required
-                  />
-                </div>
-                <Button type="submit" className="w-full">
-                  Sign in
-                </Button>
-              </form>
-            ) : (
-              <form action={signUp} className="space-y-4">
-                <div>
-                  <Label htmlFor="fullName">Your name</Label>
-                  <Input id="fullName" name="fullName" autoComplete="name" required />
-                </div>
-                <div>
-                  <Label htmlFor="campName">Camp name</Label>
-                  <Input
-                    id="campName"
-                    name="campName"
-                    autoComplete="organization"
-                    placeholder="e.g. Pine Lake Camp"
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="signup-email">Email</Label>
-                  <Input
-                    id="signup-email"
-                    name="email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="signup-password">Password</Label>
-                  <Input
-                    id="signup-password"
-                    name="password"
-                    type="password"
-                    autoComplete="new-password"
-                    minLength={6}
-                    required
-                  />
-                </div>
-                <Button type="submit" className="w-full">
-                  Create account
-                </Button>
-              </form>
-            )}
-          </Card>
+          {params.notice && <p role="status" className="mt-4 rounded-2xl bg-surface px-4 py-3 font-medium">{params.notice}</p>}
+          {params.error && <p role="alert" className="mt-4 rounded-2xl bg-danger-soft px-4 py-3 font-medium text-danger">{params.error}</p>}
 
-          <p className="text-center text-sm text-muted mt-5">
-            {mode === "signin" ? (
-              <>
-                New here?{" "}
-                <Link href="/login?mode=signup" className="text-primary font-medium">
-                  Create an account
-                </Link>
-              </>
-            ) : (
-              <>
-                Already have an account?{" "}
-                <Link href="/login?mode=signin" className="text-primary font-medium">
-                  Sign in
-                </Link>
-              </>
-            )}
+          {mode === "signin" ? (
+            <form action={signIn} className="mt-5 space-y-4">
+              <input type="hidden" name="redirectTo" value={redirectTo} />
+              <div>
+                <Label htmlFor="email">Email</Label>
+                <Input id="email" name="email" type="email" autoComplete="email" required className="!h-13" />
+              </div>
+              <div>
+                <Label htmlFor="password">Password</Label>
+                <Input id="password" name="password" type="password" autoComplete="current-password" required className="!h-13" />
+              </div>
+              <Button type="submit" variant={demoMode ? "secondary" : "main"} size="lg">Sign in</Button>
+            </form>
+          ) : (
+            <form action={signUp} className="mt-5 space-y-4">
+              <div>
+                <Label htmlFor="fullName">Your name</Label>
+                <Input id="fullName" name="fullName" autoComplete="name" required className="!h-13" />
+              </div>
+              <div>
+                <Label htmlFor="campName">Camp name</Label>
+                <Input id="campName" name="campName" autoComplete="organization" className="!h-13" />
+              </div>
+              <div>
+                <Label htmlFor="signup-email">Email</Label>
+                <Input id="signup-email" name="email" type="email" autoComplete="email" required className="!h-13" />
+              </div>
+              <div>
+                <Label htmlFor="signup-password">Password, at least 6 characters</Label>
+                <Input id="signup-password" name="password" type="password" autoComplete="new-password" minLength={6} required className="!h-13" />
+              </div>
+              <Button type="submit" variant={demoMode ? "secondary" : "main"} size="lg">Create account</Button>
+            </form>
+          )}
+
+          <p className="mt-6">
+            {mode === "signin" ? "New here? " : "Already have an account? "}
+            <Link href={mode === "signin" ? "/login?mode=signup" : "/login?mode=signin"} className="font-semibold underline underline-offset-4">
+              {mode === "signin" ? "Create an account" : "Sign in"}
+            </Link>
           </p>
         </div>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }

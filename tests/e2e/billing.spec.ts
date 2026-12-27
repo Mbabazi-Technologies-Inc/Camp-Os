@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 // With no Stripe keys (demo mode, CI) billing is off and nothing is gated.
 test("demo: billing shows 'Billing not configured' and the app stays writable", async ({ page }) => {
   await page.goto("/login");
-  await page.getByRole("button", { name: "Explore the demo" }).click();
+  await page.getByRole("button", { name: "Open the demo" }).click();
   await expect(page).toHaveURL(/\/dashboard/);
 
   await page.goto("/settings");

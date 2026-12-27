@@ -8,17 +8,19 @@ export function SubmitButton({
   pendingText,
   className = "",
   variant,
+  size,
   "aria-label": ariaLabel,
 }: {
   children: React.ReactNode;
   pendingText: string;
   className?: string;
-  variant?: "primary" | "secondary" | "ghost" | "danger";
+  variant?: "primary" | "secondary" | "ghost" | "danger" | "main";
+  size?: "lg" | "md" | "sm";
   "aria-label"?: string;
 }) {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" disabled={pending} className={className} variant={variant} aria-label={ariaLabel}>
+    <Button type="submit" disabled={pending} className={className} variant={variant} size={size} aria-label={ariaLabel}>
       {pending ? pendingText : children}
     </Button>
   );

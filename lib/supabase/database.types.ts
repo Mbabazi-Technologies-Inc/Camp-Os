@@ -1,3 +1,4 @@
+import type { GroupEnquiry } from "@/lib/enquiry";
 // Hand-written to mirror supabase/schema.sql. Regenerate with the Supabase CLI
 // (`supabase gen types typescript`) if the schema drifts from this file.
 
@@ -333,6 +334,12 @@ export interface Database {
           suggested_task_title: string | null;
           suggested_task_due: string | null;
           suggested_task_accepted: boolean;
+          /** Knowledge-base entries the draft drew on; null for drafts made before this was recorded. */
+          ai_sources: { id: string | null; title: string }[] | null;
+          /** What a group asking to stay told us; null for every other email. */
+          group_enquiry: GroupEnquiry | null;
+          /** The booking made from this email, if one was. */
+          retreat_group_id: string | null;
           status: EmailDraftStatus;
           created_at: string;
           updated_at: string;

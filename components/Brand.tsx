@@ -11,7 +11,7 @@ export function BrandMark({
 }) {
   const box =
     size === "lg" ? "h-12 w-12 rounded-2xl text-2xl" : size === "md" ? "h-9 w-9 rounded-xl text-lg" : "h-8 w-8 rounded-lg text-base";
-  const bg = tone === "glass" ? "bg-white/15 backdrop-blur" : "bg-stream shadow-sm";
+  const bg = tone === "glass" ? "bg-white/15 backdrop-blur" : "bg-primary shadow-sm";
   return (
     <div
       aria-hidden
