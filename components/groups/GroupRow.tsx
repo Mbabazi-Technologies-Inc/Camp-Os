@@ -15,24 +15,24 @@ export function GroupRow({ group }: { group: Group }) {
   const muted = group.status === "cancelled";
 
   return (
-    <Link href={`/groups/${group.id}`} className="group flex items-center gap-3 px-1 py-3">
+    <Link href={`/groups/${group.id}`} className="group flex items-center gap-4 py-4">
       <span
-        className={`flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl border ${
-          muted ? "border-border bg-surface-muted text-muted" : "border-forest/20 bg-forest-soft text-forest"
+        className={`flex h-13 w-13 shrink-0 flex-col items-center justify-center rounded-2xl ${
+          muted ? "bg-surface-muted text-muted" : "bg-forest-soft text-forest"
         }`}
       >
-        <span className="text-[10px] font-semibold uppercase leading-none tracking-wide">
+        <span className="text-[13px] font-semibold leading-none">
           {arrival ? arrival.toLocaleDateString("en-US", { month: "short" }) : "TBC"}
         </span>
-        <span className="font-display text-lg font-semibold leading-tight">{arrival ? arrival.getDate() : "-"}</span>
+        <span className="text-lg font-bold leading-tight">{arrival ? arrival.getDate() : "-"}</span>
       </span>
       <span className="min-w-0 flex-1">
         <span
-          className={`block truncate font-medium transition-colors group-hover:text-primary ${muted ? "text-muted line-through" : "text-foreground"}`}
+          className={`block truncate font-bold group-hover:underline ${muted ? "text-muted line-through" : "text-foreground"}`}
         >
           {group.name}
         </span>
-        <span className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-muted">
+        <span className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[15px] text-muted">
           <span>
             {formatDateRange(group.arrival_date, group.departure_date)}
             {nights ? ` · ${nights} night${nights === 1 ? "" : "s"}` : ""}

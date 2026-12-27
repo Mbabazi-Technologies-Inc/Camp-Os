@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 // for form, payment and account questions point parents to it.
 test("demo: Settings shows the registration portal and billing drafts link to it", async ({ page }) => {
   await page.goto("/login");
-  await page.getByRole("button", { name: "Explore the demo" }).click();
+  await page.getByRole("button", { name: "Open the demo" }).click();
   await expect(page).toHaveURL(/\/dashboard/);
 
   await page.goto("/settings");
@@ -22,7 +22,7 @@ test("demo: Settings shows the registration portal and billing drafts link to it
   await page.locator('[name="sender_email"]').fill("jordan@example.com");
   await page.locator("#subject").fill("Balance question");
   await page.locator('[name="original_email"]').fill("Hi, when is the balance due, and can I pay it in two instalments?");
-  await page.getByRole("button", { name: /Categorize/ }).click();
+  await page.getByRole("button", { name: "Write a reply" }).click();
 
   await expect(page).toHaveURL(/\/email-assistant\/(?!new\b)[^/?]+$/);
   await expect(page.locator('[name="edited_draft"]')).toHaveValue(/register\.example\.com\/demo-camp/);

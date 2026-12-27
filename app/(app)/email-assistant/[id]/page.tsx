@@ -1,31 +1,18 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { MailOpen as MailOpenIcon } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
-import {
-  saveEmailDraft,
-  regenerateDraft,
-  deleteEmailDraft,
-  acceptSuggestedTask,
-} from "../actions";
-import { PageHeader } from "@/components/ui/PageHeader";
-import { Card } from "@/components/ui/Card";
-import { Badge } from "@/components/ui/Badge";
-import { ConfirmButton } from "@/components/ui/ConfirmButton";
-import { SubmitButton } from "@/components/ui/SubmitButton";
-import { EmailDraftEditor } from "@/components/email/EmailDraftEditor";
-import { RegenerateForm } from "@/components/email/RegenerateForm";
-import { formatDueDate, formatRelativeTime } from "@/lib/dates";
-import { initials } from "@/lib/initials";
-import {
-  EMAIL_CATEGORY_LABELS,
-  EMAIL_URGENCY_LABELS,
-  EMAIL_URGENCY_STYLES,
-} from "@/lib/labels";
 import Link from "next/link";
-import { Sparkles, ListTodo, Check, ArrowLeft } from "lucide-react";
+import { notFound } from "next/navigation";
+import { requireCamp } from "@/lib/auth";
+import { deleteEmailDraft, regenerateDraft, saveEmailDraft } from "../actions";
+import { BackLink } from "@/components/ui/Detail";
+import { ConfirmButton } from "@/components/ui/ConfirmButton";
+import { CopyButton } from "@/components/email/CopyButton";
+import { DraftSources } from "@/components/email/DraftSources";
+import { EmailCheck } from "@/components/email/EmailCheck";
+import { SENSITIVE_LABEL } from "@/lib/ai/sensitive";
+import { emailHeading } from "@/lib/email-heading";
+import { formatDateRange, formatDueDate, formatRelativeTime } from "@/lib/dates";
 
-export const metadata: Metadata = { title: "Email draft" };
+export const metadata: Metadata = { title: "Check a reply" };
 
 export const dynamic = "force-dynamic";
 
@@ -38,169 +25,108 @@ export default async function EmailDraftPage({
 }) {
   const { id } = await params;
   const { error } = await searchParams;
-  const supabase = await createClient();
+  const { supabase, campId } = await requireCamp();
   const { data: draft } = await supabase
     .from("email_drafts")
     .select("*")
     .eq("id", id)
+    .eq("camp_id", campId)
     .maybeSingle();
 
   if (!draft) notFound();
 
-  const saveWithId = saveEmailDraft.bind(null, draft.id);
-  const regenerateWithId = regenerateDraft.bind(null, draft.id);
-  const deleteWithId = deleteEmailDraft.bind(null, draft.id);
-  const acceptTaskWithId = acceptSuggestedTask.bind(null, draft.id);
+  const who = draft.sender_name || draft.sender_email || "Someone";
+  const from = [draft.sender_name || draft.sender_email || "Pasted email", draft.subject, formatRelativeTime(draft.created_at)]
+    .filter(Boolean)
+    .join(", ");
+  const personal = Boolean(draft.ai_summary?.startsWith(SENSITIVE_LABEL));
+  const heading = personal ? `${who} needs a personal reply` : emailHeading(draft);
+  const reply = draft.edited_draft ?? draft.ai_draft ?? "";
+
+  if (draft.status !== "pending") {
+    return (
+      <div className="mx-auto max-w-3xl">
+        <BackLink href="/email-assistant" label="Inbox" />
+        <h1 className="text-[30px] font-bold leading-[1.1] tracking-[-0.03em] [overflow-wrap:anywhere] md:text-[44px]">{heading}</h1>
+        <p className="mt-2 font-medium text-muted">{from}</p>
+        {draft.status === "approved" && (
+          <section className="mt-6 rounded-3xl bg-surface p-5 md:p-8">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-lg font-bold">Your reply</h2>
+              <CopyButton text={reply} />
+            </div>
+            <p className="mt-3 whitespace-pre-wrap text-[17px] leading-relaxed [overflow-wrap:anywhere]">{reply}</p>
+            <DraftSources sources={draft.ai_sources} />
+          </section>
+        )}
+        {draft.retreat_group_id && (
+          <p className="mt-4 rounded-3xl bg-surface p-5 font-medium md:px-8">
+            This became a booking.{" "}
+            <Link href={`/groups/${draft.retreat_group_id}`} className="font-bold underline underline-offset-4">Open it in Groups</Link>
+          </p>
+        )}
+        <section className="mt-6 px-1">
+          <h2 className="font-bold">Their email</h2>
+          <p className="mt-2 whitespace-pre-wrap leading-relaxed [overflow-wrap:anywhere]">{draft.original_email}</p>
+        </section>
+        <form action={deleteEmailDraft.bind(null, draft.id)} className="mt-6">
+          <ConfirmButton confirmMessage="Delete this email and its reply? This can't be undone." variant="ghost" className="text-danger">
+            Delete
+          </ConfirmButton>
+        </form>
+      </div>
+    );
+  }
+
+  const [{ data: waiting }, { data: groups }] = await Promise.all([
+    supabase
+      .from("email_drafts")
+      .select("id, created_at")
+      .eq("camp_id", campId)
+      .eq("status", "pending")
+      .order("created_at", { ascending: false }),
+    draft.group_enquiry && !draft.retreat_group_id
+      ? supabase
+          .from("retreat_groups")
+          .select("id, name, arrival_date, departure_date, status")
+          .eq("camp_id", campId)
+          .neq("status", "cancelled")
+      : Promise.resolve({ data: [] }),
+  ]);
+  const queue = waiting ?? [];
+  const index = Math.max(0, queue.findIndex((d) => d.id === draft.id));
+  const next = queue.length > 1 ? queue[(index + 1) % queue.length] : null;
 
   return (
-    <div>
-      <Link
-        href="/email-assistant"
-        className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-primary"
-      >
-        <ArrowLeft size={15} /> All emails
-      </Link>
-      <PageHeader icon={MailOpenIcon} eyebrow="Email assistant"
-        title={draft.sender_name || draft.sender_email || "Email"}
-        description={draft.subject || draft.sender_email || undefined}
-        action={
-          draft.status !== "pending" ? (
-            <Badge
-              className={
-                draft.status === "approved"
-                  ? "bg-primary-soft text-primary"
-                  : "bg-surface-muted text-muted"
-              }
-            >
-              {draft.status === "approved" ? "Approved" : "Dismissed"}
-            </Badge>
-          ) : draft.urgency ? (
-            <Badge className={EMAIL_URGENCY_STYLES[draft.urgency]}>
-              {EMAIL_URGENCY_LABELS[draft.urgency]}
-            </Badge>
-          ) : undefined
-        }
-      />
-
-      {error && (
-        <p className="mb-4 rounded-lg bg-danger-soft text-danger text-sm px-3 py-2">{error}</p>
-      )}
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start">
-        <div>
-      {draft.ai_summary && (
-        <div className="mb-4 flex items-start gap-2.5 rounded-2xl bg-primary-soft px-4 py-3">
-          <Sparkles size={16} className="text-primary mt-0.5 shrink-0" />
-          <div className="min-w-0">
-            <p className="text-xs font-medium uppercase tracking-wide text-primary">AI summary</p>
-            <p className="text-sm text-foreground mt-0.5">{draft.ai_summary}</p>
-            {draft.category && (
-              <p className="text-xs text-muted mt-0.5">
-                Filed under {EMAIL_CATEGORY_LABELS[draft.category]}
-              </p>
-            )}
-          </div>
-        </div>
-      )}
-
-      {draft.suggested_task_title && (
-        <Card className="p-4 mb-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-2.5 min-w-0">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
-                <ListTodo size={16} />
-              </span>
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-muted uppercase tracking-wide">
-                  Suggested follow-up
-                </p>
-                <p className="text-sm font-medium text-foreground mt-0.5">
-                  {draft.suggested_task_title}
-                </p>
-                {draft.suggested_task_due && (
-                  <p className="text-xs text-muted mt-0.5">
-                    {formatDueDate(draft.suggested_task_due).label}
-                  </p>
-                )}
-              </div>
-            </div>
-            {draft.suggested_task_accepted ? (
-              <Badge className="bg-primary-soft text-primary shrink-0">
-                <Check size={12} className="mr-1" /> Added
-              </Badge>
-            ) : (
-              <form action={acceptTaskWithId} className="shrink-0">
-                <SubmitButton pendingText="Adding..." variant="secondary">
-                  Add task
-                </SubmitButton>
-              </form>
-            )}
-          </div>
-        </Card>
-      )}
-
-      <Card className="mb-4 overflow-hidden">
-        <div className="flex items-center gap-3 border-b border-border bg-surface-muted/60 px-4 py-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white">
-            {initials(draft.sender_name || draft.sender_email || "?")}
-          </span>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-foreground">
-              {draft.sender_name || draft.sender_email || "Unknown sender"}
-            </p>
-            <p className="truncate text-xs text-muted">
-              {draft.sender_email ?? "Pasted email"} &middot; {formatRelativeTime(draft.created_at)}
-            </p>
-          </div>
-        </div>
-        <p className="max-h-[28rem] overflow-y-auto whitespace-pre-wrap px-4 py-4 text-sm leading-relaxed text-foreground">
-          {draft.original_email}
-        </p>
-      </Card>
-
-        </div>
-        <div className="lg:sticky lg:top-6">
-      {draft.status === "pending" ? (
-        <>
-          <Card className="p-4 mb-4">
-            <EmailDraftEditor
-              key={draft.updated_at}
-              initialDraft={draft.edited_draft ?? draft.ai_draft ?? ""}
-              initialCategory={draft.category ?? "other"}
-              initialUrgency={draft.urgency ?? "medium"}
-              saveAction={saveWithId}
-              isGmail={draft.source === "gmail"}
-            />
-          </Card>
-
-          <Card className="p-4 mb-4">
-            <p className="font-display text-lg font-semibold text-foreground mb-2">Not quite right?</p>
-            <RegenerateForm regenerateAction={regenerateWithId} />
-          </Card>
-        </>
-      ) : (
-        <Card className="p-4 mb-4">
-          <p className="text-xs font-medium text-muted uppercase tracking-wide mb-2">
-            Final reply
-          </p>
-          <p className="text-sm text-foreground whitespace-pre-wrap">
-            {draft.edited_draft ?? draft.ai_draft}
-          </p>
-        </Card>
-      )}
-
-        </div>
-      </div>
-
-      <form action={deleteWithId}>
-        <ConfirmButton
-          confirmMessage="Delete this email and its draft? This can't be undone."
-          variant="ghost"
-          className="text-danger"
-        >
-          Delete
-        </ConfirmButton>
-      </form>
-    </div>
+    <EmailCheck
+      key={`${draft.id}-${draft.updated_at}`}
+      heading={heading}
+      email={draft.original_email}
+      from={from}
+      reply={reply}
+      category={draft.category ?? "other"}
+      urgency={draft.urgency ?? "medium"}
+      isGmail={draft.source === "gmail"}
+      personal={personal}
+      medical={draft.category === "medical"}
+      sources={draft.ai_sources}
+      task={
+        draft.suggested_task_title && !draft.suggested_task_accepted
+          ? {
+              title: draft.suggested_task_title,
+              due: draft.suggested_task_due ? formatDueDate(draft.suggested_task_due).label : null,
+            }
+          : null
+      }
+      enquiry={draft.retreat_group_id ? null : draft.group_enquiry}
+      bookings={(groups ?? []).map((g) => ({ ...g, when: formatDateRange(g.arrival_date, g.departure_date) }))}
+      position={index + 1}
+      total={Math.max(1, queue.length)}
+      skipHref={next ? `/email-assistant/${next.id}` : null}
+      error={error}
+      save={saveEmailDraft.bind(null, draft.id)}
+      rewrite={regenerateDraft.bind(null, draft.id)}
+      remove={deleteEmailDraft.bind(null, draft.id)}
+    />
   );
 }

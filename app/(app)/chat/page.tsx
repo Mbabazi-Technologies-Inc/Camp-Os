@@ -87,7 +87,7 @@ export default async function ChatPage() {
                         >
                           <span
                             className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                              kind === "standing" ? "bg-surface-muted text-muted" : "bg-accent-soft text-accent"
+                              kind === "standing" ? "bg-surface-muted text-muted" : "bg-accent-soft text-warning"
                             }`}
                           >
                             <Icon size={17} />
@@ -105,7 +105,7 @@ export default async function ChatPage() {
                             )}
                           </span>
                           {channel.unread > 0 && (
-                            <span className="rounded-full bg-accent px-2 text-xs font-bold leading-5 text-white">{channel.unread}</span>
+                            <span className="rounded-full bg-accent px-2 text-xs font-bold leading-5 text-foreground">{channel.unread}</span>
                           )}
                         </Link>
                       </li>

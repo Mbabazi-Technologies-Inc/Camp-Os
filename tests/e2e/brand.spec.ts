@@ -25,16 +25,16 @@ test("login shows the product brand and no Mill Stream text", async ({ page }) =
   await expect(page.locator("body")).not.toContainText(/mill\s?stream/i);
 });
 
-test("demo: the navigation shows the demo camp's name", async ({ page }, testInfo) => {
+test("demo: the navigation shows the demo camp's name", async ({ page }) => {
   await page.goto("/login");
-  await page.getByRole("button", { name: "Explore the demo" }).click();
+  await page.getByRole("button", { name: "Open the demo" }).click();
   await expect(page).toHaveURL(/\/dashboard/);
   await expect(page).toHaveTitle(appTitle("Today"));
 
-  // Desktop shows the sidebar; phones show the top bar instead.
-  const nav = testInfo.project.name === "mobile" ? page.locator("header").first() : page.locator("aside");
+  // The computer menu and the phone bar both name the camp.
+  const nav = page.locator("header").filter({ visible: true }).first();
   await expect(nav.getByText(DEMO_CAMP_NAME, { exact: true })).toBeVisible();
 
   await page.goto("/email-assistant");
-  await expect(page).toHaveTitle(appTitle("Email"));
+  await expect(page).toHaveTitle(appTitle("Inbox"));
 });

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { Sidebar } from "@/components/nav/Sidebar";
+import { TopNav } from "@/components/nav/TopNav";
+import { ChannelRail } from "@/components/nav/ChannelRail";
 import { BottomNav } from "@/components/nav/BottomNav";
 import { TopBar } from "@/components/nav/TopBar";
 import { DemoBanner } from "@/components/DemoBanner";
@@ -11,7 +12,6 @@ import { Suspense } from "react";
 import { SavedToast } from "@/components/ui/SavedToast";
 import { ensureRoutineTasks, getMyStaff, myTasksFilter } from "@/lib/routines";
 import { getChannelList, statusOf, type SidebarChannel } from "@/lib/chat";
-import { seasonFor } from "@/lib/season";
 import { MainFrame } from "@/components/nav/MainFrame";
 import { QuickSwitcher, type Destination } from "@/components/nav/QuickSwitcher";
 import { ChatNotifier } from "@/components/chat/ChatNotifier";
@@ -79,13 +79,13 @@ export default async function AppLayout({
     supabase.from("retreat_groups").select("id, name, arrival_date, departure_date, status").neq("status", "cancelled"),
   ]);
   const destinations: Destination[] = [
-    { label: "Home", detail: "Today's briefing", href: "/dashboard", group: "Page" },
+    { label: "Today", detail: "What needs you", href: "/dashboard", group: "Page" },
     { label: "My tasks", detail: "Tasks for you", href: "/tasks", group: "Page" },
     ...(isDirector ? [{ label: "Team tasks", detail: "Everyone's progress and routines", href: "/tasks/team", group: "Page" }] : []),
-    { label: "Email assistant", detail: "Drafted replies to review", href: "/email-assistant", group: "Page" },
+    { label: "Inbox", detail: "Replies to check", href: "/email-assistant", group: "Page" },
     { label: "Retreat groups", detail: "Bookings", href: "/groups", group: "Page" },
     { label: "People", detail: "Campers, guardians and staff", href: "/people", group: "Page" },
-    { label: "Knowledge base", detail: "Policies and answers", href: "/knowledge-base", group: "Page" },
+    { label: "Camp answers", detail: "What replies are written from", href: "/knowledge-base", group: "Page" },
     { label: "Settings", detail: "", href: "/settings", group: "Page" },
     { label: "Search", detail: "Messages and tasks", href: "/search", group: "Page" },
     ...channels.map((c) => ({
@@ -114,21 +114,19 @@ export default async function AppLayout({
   const roleLabel = isDirector ? "Director" : (me?.role ?? "Staff");
 
   return (
-    <div className="paper flex min-h-screen">
-      <Sidebar
+    <div className="flex min-h-screen flex-col">
+      <DemoBanner />
+      {readOnly && <ReadOnlyBanner />}
+      <TopNav
         campName={campName}
         userName={me ? `${me.first_name} ${me.last_name}` : userName}
         roleLabel={roleLabel}
-        season={seasonFor()}
-        channels={channels}
         badges={badges}
-        isDirector={isDirector}
         status={me ? statusOf(me, today) : null}
       />
-      <div className="flex-1 flex flex-col min-w-0">
-        <DemoBanner />
-        {readOnly && <ReadOnlyBanner />}
-        <TopBar campName={campName} />
+      <TopBar campName={campName} />
+      <div className="flex min-w-0 flex-1">
+        <ChannelRail channels={channels} />
         <MainFrame>{children}</MainFrame>
       </div>
       <BottomNav badges={badges} />

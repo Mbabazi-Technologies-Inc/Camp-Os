@@ -214,7 +214,7 @@ export default async function ChannelPage({
         {/* The pinned message stays in view while you scroll */}
         {pinned && (
           <div className="flex items-center gap-2.5 border-b border-accent/20 bg-accent-soft/90 px-4 py-1.5 backdrop-blur md:px-6">
-            <Pin size={13} className="shrink-0 text-accent" />
+            <Pin size={13} className="shrink-0 text-warning" />
             <details className="group/pin min-w-0 flex-1 text-sm">
               <summary className="cursor-pointer list-none truncate text-foreground group-open/pin:whitespace-normal [&::-webkit-details-marker]:hidden">
                 <span className="font-semibold">Pinned:</span> {pinned.body}
@@ -310,7 +310,7 @@ export default async function ChannelPage({
                       const mine = message.author_id === userId;
                       return (
                         <div className="my-3 overflow-hidden rounded-2xl border border-accent/40 bg-surface shadow-card">
-                          <div className="flex items-center gap-2 bg-accent px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-white">
+                          <div className="flex items-center gap-2 bg-accent px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-foreground">
                             <Megaphone size={14} /> Announcement
                             <span className="ml-auto font-medium normal-case tracking-normal opacity-90">
                               {message.author_name} · {clock(message.created_at)}

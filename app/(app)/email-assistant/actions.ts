@@ -9,13 +9,16 @@ import { listInboxMessages, getMessage, createReplyDraft } from "@/lib/gmail";
 import type { createClient } from "@/lib/supabase/server";
 import type { EmailCategory, EmailUrgency } from "@/lib/supabase/database.types";
 import { field } from "@/lib/form";
+import { withSaved } from "@/lib/saved";
+import { cleanEnquiry } from "@/lib/enquiry";
+import { syncRetreatGroupToCalendar } from "@/lib/retreat-calendar";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 async function fetchKnowledgeBase(supabase: Supabase, campId: string) {
   const { data } = await supabase
     .from("knowledge_base")
-    .select("category, title, content")
+    .select("id, category, title, content")
     .eq("camp_id", campId)
     .order("updated_at", { ascending: false });
   return data ?? [];
@@ -45,6 +48,8 @@ function analysisFields(analysis: EmailAnalysis) {
     edited_draft: analysis.draft,
     suggested_task_title: analysis.suggested_task?.title ?? null,
     suggested_task_due: analysis.suggested_task?.due_date ?? null,
+    ai_sources: analysis.sources,
+    group_enquiry: analysis.group_enquiry,
   };
 }
 
@@ -75,7 +80,7 @@ export async function createEmailDraft(formData: FormData) {
   } catch {
     redirect(
       "/email-assistant/new?error=" +
-        encodeURIComponent("The AI assistant couldn't process that email. Please try again.")
+        encodeURIComponent("We couldn't write a reply for that email. Please try again.")
     );
   }
 
@@ -104,15 +109,39 @@ export async function createEmailDraft(formData: FormData) {
   redirect(`/email-assistant/${draft.id}`);
 }
 
+/** The email to check after this one: the next in the list, or back round to the first. */
+async function nextToCheck(supabase: Supabase, campId: string, id: string, createdAt: string) {
+  const { data } = await supabase
+    .from("email_drafts")
+    .select("id, created_at")
+    .eq("camp_id", campId)
+    .eq("status", "pending")
+    .order("created_at", { ascending: false });
+  const others = (data ?? []).filter((d) => d.id !== id);
+  return (others.find((d) => d.created_at < createdAt) ?? others[0])?.id ?? null;
+}
+
+/**
+ * Saves what the director decided about one email, then moves them to the next.
+ * Approving can also add the follow-up task and the group's booking, so one tap
+ * finishes the email. Nothing here sends anything.
+ */
 export async function saveEmailDraft(id: string, formData: FormData) {
-  const { supabase, campId } = await requireWritableCamp();
+  const { supabase, campId, userId } = await requireWritableCamp();
 
   const editedDraft = field(formData, "edited_draft");
   const category = (field(formData, "category") || "other") as EmailCategory;
   const urgency = (field(formData, "urgency") || "medium") as EmailUrgency;
-  const intent = (field(formData, "intent") || "save");
-
+  const intent = field(formData, "intent") || "save";
   const status = intent === "approve" ? "approved" : intent === "dismiss" ? "dismissed" : "pending";
+
+  const { data: draft } = await supabase
+    .from("email_drafts")
+    .select("*")
+    .eq("id", id)
+    .eq("camp_id", campId)
+    .maybeSingle();
+  if (!draft) redirect("/email-assistant");
 
   await supabase
     .from("email_drafts")
@@ -120,45 +149,84 @@ export async function saveEmailDraft(id: string, formData: FormData) {
     .eq("id", id)
     .eq("camp_id", campId);
 
-  // Approving a Gmail-sourced email also files the reply into the Gmail
-  // DRAFTS folder (never the outbox) so it's one tap away in Gmail itself.
-  let gmailNotice: string | null = null;
-  if (status === "approved") {
-    const { data: draft } = await supabase
-      .from("email_drafts")
-      .select("source, gmail_thread_id, sender_email, subject")
-      .eq("id", id)
-      .eq("camp_id", campId)
-      .maybeSingle();
+  const done: string[] = [];
+  let needsCopying = false;
 
-    if (draft?.source === "gmail" && draft.gmail_thread_id && draft.sender_email) {
+  if (status === "approved") {
+    if (draft.source === "gmail" && draft.gmail_thread_id && draft.sender_email) {
+      // The reply also goes into the Gmail DRAFTS folder (never the outbox).
       try {
         const connection = await getGmailConnection(supabase, campId);
-        if (connection) {
-          await createReplyDraft(connection.accessToken, {
-            threadId: draft.gmail_thread_id,
-            to: draft.sender_email,
-            subject: draft.subject ?? "",
-            body: editedDraft,
-          });
-          gmailNotice = "Approved - the reply is waiting in your Gmail drafts folder.";
-        }
+        if (!connection) throw new Error("Gmail is not connected");
+        await createReplyDraft(connection.accessToken, {
+          threadId: draft.gmail_thread_id,
+          to: draft.sender_email,
+          subject: draft.subject ?? "",
+          body: editedDraft,
+        });
+        done.push("Reply saved in your Gmail drafts.");
       } catch {
-        // Approval succeeded locally; surface the Gmail hiccup without undoing it.
-        gmailNotice =
-          "Approved, but saving to Gmail drafts failed - copy the reply manually or check Settings.";
+        // The approval stands; say plainly that Gmail didn't get it.
+        done.push("Approved, but it didn't reach Gmail. Copy it from here.");
+        needsCopying = true;
+      }
+    } else if (field(formData, "copied") === "yes") {
+      done.push("Copied. Paste it into your email.");
+    } else {
+      done.push("Approved. Copy the reply from here.");
+      needsCopying = true;
+    }
+
+    if (field(formData, "add_task") === "on" && (await addSuggestedTask(supabase, campId, userId, id))) {
+      done.push("Task added.");
+    }
+    if (field(formData, "add_booking") === "on" && !draft.retreat_group_id) {
+      const booking = cleanEnquiry({
+        group_name: field(formData, "booking_name"),
+        arrival_date: field(formData, "booking_arrival"),
+        departure_date: field(formData, "booking_departure"),
+        headcount: field(formData, "booking_headcount"),
+      });
+      const { data: group } = await supabase
+        .from("retreat_groups")
+        .insert({
+          camp_id: campId,
+          name: booking?.group_name ?? draft.sender_name ?? "New group",
+          contact_name: draft.sender_name,
+          contact_email: draft.sender_email,
+          arrival_date: booking?.arrival_date ?? null,
+          departure_date: booking?.departure_date ?? null,
+          headcount: booking?.headcount ?? null,
+          status: "inquiry",
+        })
+        .select("id")
+        .maybeSingle();
+      if (group) {
+        await supabase
+          .from("email_drafts")
+          .update({ retreat_group_id: group.id })
+          .eq("id", id)
+          .eq("camp_id", campId);
+        await syncRetreatGroupToCalendar(supabase, campId, group.id);
+        revalidatePath("/", "layout");
+        done.push("Booking added to Groups.");
+      } else {
+        done.push("The booking couldn't be saved. Add it in Groups.");
       }
     }
   }
 
   revalidateEmailViews(id);
 
-  if (gmailNotice) {
-    redirect("/email-assistant?notice=" + encodeURIComponent(gmailNotice));
-  }
-  if (status !== "pending") {
-    redirect("/email-assistant");
-  }
+  if (intent === "save") redirect(withSaved(`/email-assistant/${id}`, "Saved"));
+  if (status === "dismissed") done.push("Moved to Done without a reply.");
+  // Stay here when the reply still has to be copied, so it can't be lost.
+  if (needsCopying) redirect(withSaved(`/email-assistant/${id}`, done.join(" ")));
+
+  const next = await nextToCheck(supabase, campId, id, draft.created_at);
+  if (!next && intent === "skip") done.push("That's the only one waiting.");
+  const target = next ? `/email-assistant/${next}` : "/email-assistant";
+  redirect(done.length ? withSaved(target, done.join(" ")) : target);
 }
 
 export async function regenerateDraft(id: string, formData: FormData) {
@@ -191,7 +259,7 @@ export async function regenerateDraft(id: string, formData: FormData) {
     redirect(
       `/email-assistant/${id}?error=` +
         encodeURIComponent(
-          "The AI assistant couldn't regenerate the draft. Your current draft is unchanged - please try again."
+          "We couldn't rewrite the reply. Yours is unchanged, so please try again."
         )
     );
   }
@@ -215,10 +283,8 @@ export async function deleteEmailDraft(id: string) {
   redirect("/email-assistant");
 }
 
-// One-tap accept of the AI's suggested follow-up task.
-export async function acceptSuggestedTask(id: string) {
-  const { supabase, campId, userId } = await requireWritableCamp();
-
+/** Adds the follow-up the email needs, once. Returns whether a task was added. */
+async function addSuggestedTask(supabase: Supabase, campId: string, userId: string, id: string) {
   const { data: draft } = await supabase
     .from("email_drafts")
     .select("suggested_task_title, suggested_task_due, suggested_task_accepted")
@@ -226,9 +292,9 @@ export async function acceptSuggestedTask(id: string) {
     .eq("camp_id", campId)
     .maybeSingle();
 
-  if (!draft?.suggested_task_title || draft.suggested_task_accepted) return;
+  if (!draft?.suggested_task_title || draft.suggested_task_accepted) return false;
 
-  await supabase.from("tasks").insert({
+  const { error } = await supabase.from("tasks").insert({
     camp_id: campId,
     created_by: userId,
     title: draft.suggested_task_title,
@@ -236,15 +302,15 @@ export async function acceptSuggestedTask(id: string) {
     priority: "medium",
     source_email_id: id,
   });
+  if (error) return false;
 
   await supabase
     .from("email_drafts")
     .update({ suggested_task_accepted: true })
     .eq("id", id)
     .eq("camp_id", campId);
-
-  revalidateEmailViews(id);
   revalidatePath("/tasks");
+  return true;
 }
 
 // Pulls recent Gmail inbox messages into the assistant, skipping anything

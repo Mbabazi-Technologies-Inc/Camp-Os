@@ -34,10 +34,10 @@ export function TaskItem({
   const ring = steps.length ? stepsDone / steps.length : 0;
 
   return (
-    <div className="group relative -mx-1 flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-surface-muted/50">
+    <div className="group relative flex items-center gap-3 px-1 py-3">
       {/* High priority gets a red edge, so it stands out in any list */}
       {task.priority === "high" && !isDone && (
-        <span aria-hidden className="absolute bottom-3 left-0 top-3 w-[3px] rounded-full bg-danger" />
+        <span aria-hidden className="absolute bottom-3 -left-2 top-3 w-[3px] rounded-full bg-danger" />
       )}
 
       {viaChecklist ? (
@@ -70,7 +70,7 @@ export function TaskItem({
             className={`group/check flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 transition-all ${
               isDone
                 ? "border-forest bg-forest text-white"
-                : "border-[#c5d3cf] text-transparent hover:border-forest hover:bg-forest-soft hover:text-forest"
+                : "border-primary/50 text-transparent hover:border-forest hover:bg-forest-soft hover:text-forest"
             }`}
           >
             <Check size={15} strokeWidth={3} />
@@ -81,14 +81,14 @@ export function TaskItem({
       <div className="min-w-0 flex-1">
         {linkToEdit ? (
           <Link href={`/tasks/${task.id}`} className="block after:absolute after:inset-0 after:content-['']">
-            <p className={`truncate font-medium transition-colors ${isDone ? "text-muted line-through" : "text-foreground group-hover:text-primary"}`}>
+            <p className={`line-clamp-2 font-medium [overflow-wrap:anywhere] ${isDone ? "text-muted line-through" : "text-foreground group-hover:underline"}`}>
               {task.title}
             </p>
           </Link>
         ) : (
-          <p className={`truncate font-medium ${isDone ? "text-muted line-through" : "text-foreground"}`}>{task.title}</p>
+          <p className={`line-clamp-2 font-medium ${isDone ? "text-muted line-through" : "text-foreground"}`}>{task.title}</p>
         )}
-        <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+        <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
           <span
             className={`inline-flex items-center gap-1 ${
               due.overdue && !isDone ? "rounded-full bg-danger-soft px-2 py-px font-semibold text-danger" : "text-muted"
@@ -117,7 +117,7 @@ export function TaskItem({
       {assignee && (
         <span
           title={assignee}
-          className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary to-[#0f3a46] text-[11px] font-semibold text-white"
+          className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary text-[11px] font-semibold text-white"
         >
           {initials(assignee)}
         </span>

@@ -18,11 +18,11 @@ export const brand = {
   websiteUrl: process.env.NEXT_PUBLIC_WEBSITE_URL?.trim() || "https://example.com",
   /** Brand colours used by the generated app icon, favicon and manifest. */
   colors: {
-    primary: "#14586b",
-    gradientFrom: "#3c7146",
-    gradientVia: "#1d6a70",
-    gradientTo: "#14586b",
-    background: "#f4f6f4",
+    primary: "#12372a",
+    gradientFrom: "#12372a",
+    gradientVia: "#12372a",
+    gradientTo: "#12372a",
+    background: "#e7efea",
     onPrimary: "#ffffff",
   },
 } as const;
