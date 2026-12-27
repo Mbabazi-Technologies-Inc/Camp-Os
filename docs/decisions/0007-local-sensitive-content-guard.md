@@ -1,0 +1,26 @@
+# 0007. Local, deterministic guard before any model call
+
+**Status:** Proposed. PR #21 (refs #12), in review.
+
+## Context
+Directors won't put a family's own health, payment or incident details into AI, but camps
+publish general medication and EpiPen policies, so a keyword block would stop most routine
+pre-season drafts (Research, 13 Dec). Using a model to decide would itself send the text to
+a third party.
+
+## Decision
+- `lib/ai/sensitive.ts` scans subject, body and director instructions locally before the
+  OpenAI call.
+- Tier 1 (a person's own details: card/bank numbers, stated medical/incident facts, doses,
+  a fixed always-sensitive list): code-written holding reply, high urgency, "Reply
+  personally" task, no model call.
+- Tier 2 (the same topics asked as policy questions): drafted, with a prompt note to answer
+  only from the KB and never ask for private details.
+- When unsure, tier 1.
+
+## Consequences
+- Children's details stay out of OpenAI for the cases the rules catch.
+- Rule-based: eleven review rounds each found new phrasings that slipped through; it needs
+  measuring on a labelled set of real anonymised parent emails from the pilot.
+- Some policy questions will over-flag (e.g. "her inhaler"), costing a hand-written reply.
+- Follow-ups: persist the flag (#18), badge (#17), routing contacts (#24).
