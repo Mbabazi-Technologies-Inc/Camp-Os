@@ -321,6 +321,13 @@ export default async function SettingsPage({
                 </span>
                 <LinkButton href="/records" variant="secondary">Open</LinkButton>
               </li>
+              <li className="flex items-center justify-between gap-3 py-4">
+                <span>
+                  <span className="block font-semibold">Share sample emails</span>
+                  <span className="text-muted">Help improve replies, with families&apos; details hidden</span>
+                </span>
+                <LinkButton href="/settings/sample" variant="secondary">Choose</LinkButton>
+              </li>
             </ul>
           </section>
         )}

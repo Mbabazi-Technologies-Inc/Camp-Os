@@ -26,6 +26,8 @@ steps in order. Nothing is online until step 6.
 
 - Sign up, confirm the email, reset the password.
 - Invite a second person, and check they join as staff and can't open the board page.
+- Set up forwarding from a real Gmail inbox, and check **Confirm with Google** appears in
+  Settings. It only does when Postmark reports the email as signed by Google.
 - Forward an email in, approve the reply, and see it on **For your board**.
 - Make a second camp and check neither can see the other.
 - Subscribe with a Stripe test card, cancel, then delete the test camp.
