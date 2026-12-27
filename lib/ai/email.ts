@@ -2,9 +2,12 @@ import { todayISODate } from "@/lib/dates";
 import { getOpenAIClient } from "@/lib/openai";
 import { isOpenAIConfigured } from "@/lib/env";
 import { analyzeOffline } from "./offline";
+import { resolveSources, selectKnowledge, type KnowledgeSource } from "./kb-select";
 import type { EmailCategory, EmailUrgency } from "@/lib/supabase/database.types";
 
 export interface KnowledgeSnippet {
+  /** The entry's id, when it came from the database; used to link "Based on". */
+  id?: string | null;
   category: string;
   title: string;
   content: string;
@@ -21,7 +24,14 @@ export interface EmailAnalysis {
   summary: string;
   draft: string;
   suggested_task: SuggestedTask | null;
+  /**
+   * The knowledge-base entries the draft's facts came from (#37). Only entries
+   * the writer was actually given can appear. Empty when none matched.
+   */
+  sources: KnowledgeSource[];
 }
+
+export type { KnowledgeSource };
 
 const EMAIL_CATEGORIES: EmailCategory[] = [
   "pickup",
@@ -47,16 +57,24 @@ Also decide whether replying is enough, or whether the email creates a follow-up
 someone at camp must actually do (e.g. "tell Cabin 4 about the early pickup", "check the \
 med form arrived", "update the authorized pickup list"). If so, propose one short, \
 actionable task. If a specific date is mentioned, set the task's due date (YYYY-MM-DD); \
-otherwise leave it null. If no follow-up beyond the reply is needed, return null for the task.`;
+otherwise leave it null. If no follow-up beyond the reply is needed, return null for the task.
 
-function buildKnowledgeBaseText(snippets: KnowledgeSnippet[]): string {
+Each knowledge base entry starts with a label such as [K3]. In "sources", list the labels of \
+the entries your draft's facts come from, or an empty list if you used none.`;
+
+/**
+ * The knowledge-base part of the prompt. When the whole base doesn't fit the
+ * budget, the entries most relevant to this email are sent whole (#39).
+ */
+export function buildKnowledgeBase(
+  snippets: KnowledgeSnippet[],
+  email: { subject?: string | null; originalEmail: string; instructions?: string }
+): { text: string; sent: KnowledgeSnippet[] } {
   if (snippets.length === 0) {
-    return "(No knowledge base entries have been added yet.)";
+    return { text: "(No knowledge base entries have been added yet.)", sent: [] };
   }
-  return snippets
-    .map((s) => `[${s.category}] ${s.title}\n${s.content}`)
-    .join("\n\n")
-    .slice(0, 12000);
+  const query = [email.subject, email.originalEmail, email.instructions].filter(Boolean).join("\n");
+  return selectKnowledge(query, snippets);
 }
 
 export async function analyzeAndDraftEmail(input: {
@@ -76,10 +94,11 @@ export async function analyzeAndDraftEmail(input: {
   const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
 
   const today = todayISODate();
+  const knowledge = buildKnowledgeBase(input.knowledgeBase, input);
 
   const userMessage = [
     `TODAY'S DATE: ${today}`,
-    `CAMP KNOWLEDGE BASE:\n${buildKnowledgeBaseText(input.knowledgeBase)}`,
+    `CAMP KNOWLEDGE BASE:\n${knowledge.text}`,
     input.senderName ? `SENDER NAME: ${input.senderName}` : null,
     input.subject ? `SUBJECT: ${input.subject}` : null,
     `INCOMING EMAIL:\n${input.originalEmail.slice(0, 15000)}`,
@@ -139,8 +158,14 @@ export async function analyzeAndDraftEmail(input: {
               ],
               description: "A follow-up action beyond replying, or null if none is needed.",
             },
+            sources: {
+              type: "array",
+              items: { type: "string" },
+              description:
+                "Labels (e.g. \"K3\") of the knowledge base entries the draft's facts come from; empty if none.",
+            },
           },
-          required: ["category", "urgency", "summary", "draft", "suggested_task"],
+          required: ["category", "urgency", "summary", "draft", "suggested_task", "sources"],
         },
       },
     },
@@ -151,12 +176,12 @@ export async function analyzeAndDraftEmail(input: {
     throw new Error("The AI did not return a response.");
   }
 
-  const parsed = JSON.parse(raw) as EmailAnalysis;
+  const parsed = JSON.parse(raw) as Omit<EmailAnalysis, "sources"> & { sources?: unknown };
 
   // Guard against a malformed due date sneaking through.
   if (parsed.suggested_task?.due_date && !/^\d{4}-\d{2}-\d{2}$/.test(parsed.suggested_task.due_date)) {
     parsed.suggested_task.due_date = null;
   }
 
-  return parsed;
+  return { ...parsed, sources: resolveSources(parsed.sources, knowledge.sent) };
 }

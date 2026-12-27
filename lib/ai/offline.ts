@@ -170,5 +170,6 @@ export function analyzeOffline(input: {
     summary: firstSentence(input.originalEmail),
     draft: paragraphs.join("\n\n"),
     suggested_task: suggestTask(text, category, input.senderName),
+    sources: matches.map((entry) => ({ id: entry.id ?? null, title: entry.title })),
   };
 }
