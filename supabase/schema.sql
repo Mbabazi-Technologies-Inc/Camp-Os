@@ -1257,7 +1257,7 @@ $$;
 drop policy if exists "Members manage their camp email drafts" on public.email_drafts;
 drop policy if exists "Chosen people manage their camp email drafts" on public.email_drafts;
 create policy "Chosen people manage their camp email drafts" on public.email_drafts
-  for all using (camp_id = public.user_camp_id() and public.can_read_inbox())
+  for all to authenticated using (camp_id = public.user_camp_id() and public.can_read_inbox())
   with check (camp_id = public.user_camp_id() and public.can_read_inbox());
 
 -- A director lets someone open the inbox, or stops them. Returns false when
