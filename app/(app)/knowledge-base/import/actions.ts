@@ -135,7 +135,7 @@ export async function previewFaqImport(
     return {
       sourceUrl,
       error:
-        "We couldn't find questions and answers on that page. Try the page that lists your FAQ, paste the text instead, or add entries by hand.",
+        "We couldn't find questions and answers on that page. Try the page that lists your FAQ, paste the text instead, or add answers by hand.",
       blocked: true,
       at: Date.now(),
     };
@@ -185,7 +185,7 @@ async function previewSeveral(raw: string, urls: string[], started: number): Pro
       sourceUrl: raw,
       error: blocked
         ? "We couldn't read any of those pages. If your website has a security check, copy the FAQ text from your browser and paste it below instead."
-        : "We couldn't find questions and answers on any of those pages. Paste the text below, or add entries by hand.",
+        : "We couldn't find questions and answers on any of those pages. Paste the text below, or add answers by hand.",
       failures,
       blocked: true,
       at: Date.now(),
@@ -253,7 +253,7 @@ export async function saveImportedEntries(
   revalidatePath("/dashboard");
   const skipped = picked.length - rows.length;
   const message =
-    `${rows.length} ${rows.length === 1 ? "entry" : "entries"} imported` +
-    (skipped > 0 ? ` (${skipped} already in your knowledge base)` : "");
+    `${rows.length} ${rows.length === 1 ? "answer" : "answers"} added` +
+    (skipped > 0 ? ` (${skipped} you already had)` : "");
   redirect(withSaved("/knowledge-base", message));
 }

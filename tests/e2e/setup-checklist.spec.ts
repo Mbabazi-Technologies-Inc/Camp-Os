@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 
 test("demo: setup checklist ticks off approvals and can be hidden", async ({ page }) => {
   await page.goto("/login");
-  await page.getByRole("button", { name: "Explore the demo" }).click();
+  await page.getByRole("button", { name: "Open the demo" }).click();
   await expect(page).toHaveURL(/\/dashboard/);
 
   const checklist = page.getByTestId("setup-checklist");
@@ -24,10 +24,11 @@ test("demo: setup checklist ticks off approvals and can be hidden", async ({ pag
     await page.locator('[name="sender_email"]').fill(`setup${i + 1}@example.com`);
     await page.locator("#subject").fill("What time is pickup?");
     await page.locator('[name="original_email"]').fill("Hi, what time is pickup on Friday? Thanks!");
-    await page.getByRole("button", { name: /Categorize/ }).click();
+    await page.getByRole("button", { name: "Write a reply" }).click();
     await expect(page).toHaveURL(/\/email-assistant\/(?!new\b)[^/?]+$/);
-    await page.getByRole("button", { name: "Approve draft" }).click();
-    await expect(page).toHaveURL(/\/email-assistant(\?.*)?$/);
+    await page.getByRole("button", { name: "Looks good, copy" }).click();
+    await expect(page).toHaveURL(/\/email-assistant/);
+    await expect(page.getByRole("status").filter({ hasText: "Copied" })).toBeVisible();
     await page.goto("/dashboard");
   }
 

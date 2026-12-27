@@ -1,15 +1,15 @@
 // A sample camp FAQ page for demo mode, where the knowledge-base import uses
-// this page instead of going to the internet. It is written for Mill Stream
-// and mixes the layouts real camp FAQ pages use: question headings, an
+// this page instead of going to the internet. It belongs to the made-up demo
+// camp, agrees with that camp's saved answers, and mixes the layouts real camp FAQ pages use: question headings, an
 // accordion (<details>/<summary>), a definition list and bold lead-ins.
 // The questions follow the kinds parents ask (ACA's five categories).
 
-export const DEMO_FAQ_URL = "https://millstream.camp/faq";
+export const DEMO_FAQ_URL = "https://samplepines.example/faq";
 
 export const DEMO_FAQ_HTML = `<!doctype html>
 <html lang="en">
 <head>
-  <title>Frequently Asked Questions | Mill Stream Bible Camp</title>
+  <title>Frequently Asked Questions | Sample Pines Camp</title>
   <script>window.analytics = { page: "faq" };</script>
   <style>.faq h3 { font-weight: 600; }</style>
 </head>
@@ -22,7 +22,7 @@ export const DEMO_FAQ_HTML = `<!doctype html>
     <h2>Arrival and departure</h2>
     <div class="faq">
       <h3>What time is sign-in and sign-out?</h3>
-      <p>Sign-in on the first day is from 2:00 to 4:00 PM at the dining hall. Sign-out on the last day is from 10:00 to 11:30 AM at the same place.</p>
+      <p>Sign-in on the first day is from 2:00 to 4:00 PM at the main lodge. Sign-out on the last day is from 10:00 to 11:30 AM at the same place.</p>
       <h3>Can someone else pick up my camper?</h3>
       <p>Yes. Campers are only released to adults listed on the registration form. Bring photo ID; we will check it at sign-out.</p>
       <p>To add someone, email the office before the last day of camp.</p>
@@ -59,13 +59,13 @@ export const DEMO_FAQ_HTML = `<!doctype html>
 
     <h2>Fees and registration</h2>
     <h3>Is there a sibling discount?</h3>
-    <p>Yes, $25 off for each additional sibling registered for the same summer.</p>
+    <p>Yes. Brothers and sisters each get 10% off after the first camper in a family.</p>
     <h3>What is your refund policy?</h3>
-    <p>Cancel more than 30 days before your week for a full refund less the $50 deposit. Within 30 days, fees are refunded only if we can fill the spot.</p>
+    <p>Cancel more than two weeks before your session for a full refund less the $50 deposit. Within two weeks, half the fee is refunded.</p>
     <h3>Do you offer financial help?</h3>
     <p>Yes. Ask the office about our camper sponsorship fund. No family is turned away for lack of money.</p>
   </main>
-  <footer><p>Mill Stream Bible Camp. Questions? Call the office.</p></footer>
+  <footer><p>Sample Pines Camp. Questions? Call the office.</p></footer>
 </body>
 </html>`;
 

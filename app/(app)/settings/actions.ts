@@ -44,7 +44,7 @@ export async function updateRegistrationPortal(formData: FormData) {
     "/settings?notice=" +
       encodeURIComponent(
         result.url
-          ? "Registration portal saved. Drafts about forms, payments and accounts will link to it."
+          ? "Registration portal saved. Replies about forms, payments and accounts will link to it."
           : "Registration portal link removed."
       )
   );

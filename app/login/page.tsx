@@ -5,6 +5,7 @@ import { Input, Label } from "@/components/ui/Field";
 import { isSupabaseConfigured } from "@/lib/env";
 import type { Metadata } from "next";
 import { brand } from "@/lib/brand";
+import { CompanyCredit } from "@/components/CompanyCredit";
 
 export async function generateMetadata({
   searchParams,
@@ -37,7 +38,7 @@ export default async function LoginPage({
             {`${brand.name} `}writes the reply from your camp&apos;s own answers. You check it. Nothing is ever sent for you.
           </p>
         </div>
-        <p className="hidden text-[#c5d9ce] lg:block">A product of Mbabazi Technologies Inc.</p>
+        <p className="hidden text-[#c5d9ce] lg:block"><CompanyCredit /></p>
       </section>
 
       <section className="flex flex-1 flex-col justify-center px-6 py-10 lg:px-16">
@@ -100,6 +101,7 @@ export default async function LoginPage({
               {mode === "signin" ? "Create an account" : "Sign in"}
             </Link>
           </p>
+          <p className="mt-10 text-muted lg:hidden"><CompanyCredit /></p>
         </div>
       </section>
     </main>

@@ -95,7 +95,7 @@ export default async function SettingsPage({
             <p className="text-xs text-muted mt-2">Only directors can rename the camp.</p>
           )}
         </Card>
-        <Card className="p-4 mt-3">
+        <Card className="mt-3 p-4">
           <form action={updateRegistrationPortal} className="flex flex-col sm:flex-row gap-3 sm:items-end">
             <div className="flex-1">
               <Label htmlFor="registration_portal_url">Registration portal link</Label>
@@ -112,7 +112,7 @@ export default async function SettingsPage({
             {isDirector && <SubmitButton pendingText="Saving...">Save link</SubmitButton>}
           </form>
           <p className="text-xs text-muted mt-2">
-            Where families fill in forms, pay and manage their account (for example CampBrain). Drafts
+            Where families fill in forms, pay and manage their account (for example CampBrain). Replies
             about forms, payments and accounts point parents here. Leave it empty if you don&apos;t have one.
             {!isDirector && " Only directors can change it."}
           </p>

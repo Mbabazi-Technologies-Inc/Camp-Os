@@ -213,7 +213,7 @@ export function buildSeed(): Record<string, DemoRow[]> {
         stripe_customer_id: null,
         stripe_subscription_id: null,
         // A sample portal so the demo shows drafts linking to it.
-        registration_portal_url: "https://register.example.com/demo-camp",
+        registration_portal_url: "https://register.samplepines.example",
       },
     ],
 

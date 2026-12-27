@@ -64,3 +64,11 @@ test("the demo camp is made up and never names a real camp", () => {
   assert.doesNotMatch(JSON.stringify(buildSeed()), /mill[\s_-]?stream/i);
   assert.match(DEMO_CAMP_NAME, /sample/i);
 });
+
+test("the registration link goes in payment replies, not in group or arrival ones", () => {
+  const registrationPortalUrl = "https://register.samplepines.example";
+  const draft = (originalEmail: string) => analyzeOffline({ originalEmail, knowledgeBase, registrationPortalUrl }).draft;
+  assert.match(draft("When is the balance due?"), /register\.samplepines\.example/);
+  assert.doesNotMatch(draft("Could our youth group book the lodge March 12 to 14, and is there a deposit?"), /register\./);
+  assert.doesNotMatch(draft("What time is sign-in on Sunday?"), /register\./);
+});
