@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
+import { withSaved } from "@/lib/saved";
 import { createClient } from "@/lib/supabase/server";
 import type { MemberRole } from "@/lib/supabase/database.types";
-import { isStripeConfigured } from "@/lib/env";
+import { isStripeConfigured, isSupabaseConfigured } from "@/lib/env";
 import { billingState, type BillingState } from "@/lib/billing";
 
 export interface CampContext {
@@ -11,11 +12,13 @@ export interface CampContext {
   fullName: string | null;
   campId: string;
   role: MemberRole;
+  /** Directors, and the staff they have let into the parent inbox. */
+  readsInbox: boolean;
 }
 
 // Loads the signed-in user and the camp they belong to. Redirects to /login
-// when signed out. Throws if the profile/camp is missing (schema trigger
-// should always have created them).
+// when signed out, and to /no-access when their access has ended or a director
+// removed them: the database then shows them no camp.
 export async function requireCamp(): Promise<CampContext> {
   const supabase = await createClient();
   const {
@@ -24,17 +27,13 @@ export async function requireCamp(): Promise<CampContext> {
 
   if (!user) redirect("/login");
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("camp_id, role, full_name")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (!profile?.camp_id) {
-    throw new Error(
-      "No camp found for this account. Make sure supabase/schema.sql has been applied."
-    );
-  }
+  const [{ data: profile, error }, { data: camps, error: campError }] = await Promise.all([
+    supabase.from("profiles").select("camp_id, role, full_name, inbox_access").eq("id", user.id).maybeSingle(),
+    supabase.from("camps").select("id"),
+  ]);
+  // A failed lookup isn't the same as having no access.
+  if (error || campError) throw new Error("Couldn't load this account's camp.");
+  if (!profile?.camp_id || (isSupabaseConfigured() && !camps?.length)) redirect("/no-access");
 
   return {
     supabase,
@@ -43,6 +42,7 @@ export async function requireCamp(): Promise<CampContext> {
     fullName: profile.full_name,
     campId: profile.camp_id,
     role: profile.role,
+    readsInbox: profile.role === "director" || profile.inbox_access === true,
   };
 }
 
@@ -73,4 +73,19 @@ export async function requireWritableCamp(): Promise<CampContext> {
   const billing = await getCampBilling(ctx.supabase, ctx.campId);
   if (billing?.readOnly) redirect("/settings/billing?locked=1");
   return ctx;
+}
+
+function needsInbox<T extends CampContext>(ctx: T): T {
+  if (!ctx.readsInbox) redirect(withSaved("/dashboard", "Ask a director if you need to open the inbox."));
+  return ctx;
+}
+
+/** For pages that show parents' emails. The database enforces the same rule. */
+export async function requireInbox(): Promise<CampContext> {
+  return needsInbox(await requireCamp());
+}
+
+/** For actions that change parents' emails. */
+export async function requireWritableInbox(): Promise<CampContext> {
+  return needsInbox(await requireWritableCamp());
 }

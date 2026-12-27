@@ -75,12 +75,20 @@ export interface Database {
           full_name: string | null;
           camp_id: string | null;
           role: MemberRole;
+          /** Staff a director lets into the parent inbox. Directors always can. */
+          inbox_access: boolean;
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["profiles"]["Row"]> & {
           id: string;
         };
         Update: Partial<Database["public"]["Tables"]["profiles"]["Row"]>;
+        Relationships: [];
+      };
+      push_subscriptions: {
+        Row: { endpoint: string; camp_id: string; user_id: string; p256dh: string; auth: string; created_at: string };
+        Insert: never;
+        Update: never;
         Relationships: [];
       };
       camp_invites: {
@@ -432,6 +440,13 @@ export interface Database {
         Args: Record<string, never>;
         Returns: string;
       };
+      save_push_subscription: { Args: { p_endpoint: string; p_p256dh: string; p_auth: string }; Returns: boolean };
+      push_targets: {
+        Args: { p_camp: string; p_people: string[] | null; p_inbox: boolean };
+        Returns: { user_id: string; endpoint: string; p256dh: string; auth: string }[];
+      };
+      set_inbox_access: { Args: { p_user: string; p_allowed: boolean }; Returns: boolean };
+      remove_member: { Args: { p_user: string }; Returns: boolean };
       claim_ai_draft: { Args: { p_camp: string; p_daily: number; p_monthly: number }; Returns: boolean };
       remove_old_sensitive_text: { Args: { p_camp?: string | null }; Returns: number };
     };

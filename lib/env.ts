@@ -26,6 +26,16 @@ export function isInboundConfigured(): boolean {
   );
 }
 
+// Server access to the real database, for jobs that run with nobody signed in.
+export function isServerStoreConfigured(): boolean {
+  return Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY && isSupabaseConfigured());
+}
+
+// Notifications with the app closed. The two keys are free and made once (see .env.example).
+export function isPushConfigured(): boolean {
+  return Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY && isServerStoreConfigured());
+}
+
 // Billing is on only when Stripe is fully set up. Without it (demo mode, CI,
 // a fresh deploy) the billing page says so and nothing is gated.
 export function isStripeConfigured(): boolean {

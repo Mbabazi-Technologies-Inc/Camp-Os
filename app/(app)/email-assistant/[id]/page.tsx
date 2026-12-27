@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireCamp } from "@/lib/auth";
+import { requireInbox } from "@/lib/auth";
 import { deleteEmailDraft, regenerateDraft, saveEmailDraft } from "../actions";
 import { BackLink } from "@/components/ui/Detail";
 import { ConfirmButton } from "@/components/ui/ConfirmButton";
@@ -24,7 +24,7 @@ export default async function EmailDraftPage({
 }) {
   const { id } = await params;
   const { error } = await searchParams;
-  const { supabase, campId } = await requireCamp();
+  const { supabase, campId } = await requireInbox();
   const { data: draft } = await supabase
     .from("email_drafts")
     .select("*")

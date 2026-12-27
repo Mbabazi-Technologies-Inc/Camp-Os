@@ -29,13 +29,14 @@ export const brand = {
     gradientTo: "#12372a",
     background: "#e7efea",
     onPrimary: "#ffffff",
+    accent: "#ffc845",
   },
 } as const;
 
 /** "<Page> · <Product name>", the title format for every page. */
 export const TITLE_TEMPLATE = `%s · ${brand.name}`;
 
-/** The letter shown in the logo mark and app icon. */
+/** The letter shown in the mark on the setup page. */
 export function brandInitial(): string {
   return brand.name.trim().charAt(0).toUpperCase() || "?";
 }

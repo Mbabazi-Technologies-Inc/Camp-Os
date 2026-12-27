@@ -128,6 +128,14 @@ export async function deleteCamper(id: string) {
 
 // --- Staff -------------------------------------------------------------------
 
+// Only directors change staff records: they decide who has access, until when,
+// and who is under 18. The database enforces the same.
+async function requireDirector() {
+  const ctx = await requireWritableCamp();
+  if (ctx.role !== "director") redirect(withSaved("/people/staff", "Only directors can change staff records"));
+  return ctx;
+}
+
 // Shared by add and edit. Summer staff get an access end date, after which
 // routines stop reaching them.
 function staffFields(formData: FormData) {
@@ -145,7 +153,7 @@ function staffFields(formData: FormData) {
 }
 
 export async function createStaff(formData: FormData) {
-  const { supabase, campId } = await requireWritableCamp();
+  const { supabase, campId } = await requireDirector();
 
   const firstName = field(formData, "first_name").trim();
   const lastName = field(formData, "last_name").trim();
@@ -162,7 +170,7 @@ export async function createStaff(formData: FormData) {
 }
 
 export async function updateStaff(id: string, formData: FormData) {
-  const { supabase, campId } = await requireWritableCamp();
+  const { supabase, campId } = await requireDirector();
 
   const firstName = field(formData, "first_name").trim();
   const lastName = field(formData, "last_name").trim();
@@ -184,7 +192,7 @@ export async function updateStaff(id: string, formData: FormData) {
 }
 
 export async function deleteStaff(id: string) {
-  const { supabase, campId } = await requireWritableCamp();
+  const { supabase, campId } = await requireDirector();
   await supabase.from("staff").delete().eq("id", id).eq("camp_id", campId);
   revalidatePeople();
   redirect(withSaved("/people/staff", "Staff member deleted"));

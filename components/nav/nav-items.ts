@@ -25,6 +25,11 @@ export const MOBILE_NAV_ITEMS: (NavItem & { icon: LucideIcon })[] = [
   { href: "/more", label: "More", icon: Menu },
 ];
 
+/** The menu without the inbox, for staff who haven't been given it. */
+export function navFor<T extends NavItem>(items: T[], readsInbox: boolean): T[] {
+  return readsInbox ? items : items.filter((item) => item.href !== "/email-assistant");
+}
+
 /** Checking one email takes the whole phone screen, with its own buttons in place of the menus. */
 export function isCheckingEmail(pathname: string): boolean {
   return /^\/email-assistant\/(?!new$)[^/]+$/.test(pathname);

@@ -36,7 +36,7 @@ function greetingForHour(hour: number) {
 }
 
 export default async function DashboardPage() {
-  const { supabase, campId, fullName, role, userId } = await requireCamp();
+  const { supabase, campId, fullName, role, userId, readsInbox } = await requireCamp();
 
   const today = todayISODate();
   const tomorrow = tomorrowISODate();
@@ -66,12 +66,14 @@ export default async function DashboardPage() {
       .order("due_date", { ascending: true, nullsFirst: false })
       .order("priority", { ascending: false })
       .limit(40),
-    supabase
-      .from("email_drafts")
-      .select("*")
-      .eq("camp_id", campId)
-      .eq("status", "pending")
-      .order("created_at", { ascending: false }),
+    readsInbox
+      ? supabase
+          .from("email_drafts")
+          .select("*")
+          .eq("camp_id", campId)
+          .eq("status", "pending")
+          .order("created_at", { ascending: false })
+      : Promise.resolve({ data: null }),
     supabase
       .from("knowledge_base")
       .select("id", { count: "exact", head: true })
@@ -203,7 +205,11 @@ export default async function DashboardPage() {
   const personal = emails.filter((d) => isPersonalEmail(d) || d.category === "medical").length;
   const ready = emails.length - personal;
   const headline =
-    people === 0 ? "Nobody is waiting." : `${countWord(people)} ${people === 1 ? "person is" : "people are"} waiting.`;
+    !readsInbox
+      ? dueNow.length === 0
+        ? "Nothing is due today."
+        : `${countWord(dueNow.length)} ${dueNow.length === 1 ? "task needs" : "tasks need"} you.`
+      : people === 0 ? "Nobody is waiting." : `${countWord(people)} ${people === 1 ? "person is" : "people are"} waiting.`;
   const summary = [
     ready > 0 ? `${countWord(ready)} ${ready === 1 ? "reply is" : "replies are"} ready to check.` : null,
     personal > 0 ? `${countWord(personal)} ${personal === 1 ? "is" : "are"} private and ${personal === 1 ? "needs" : "need"} you.` : null,
@@ -232,8 +238,10 @@ export default async function DashboardPage() {
           <LinkButton href={`/email-assistant/${emails[0].id}`} variant="main" size="lg" className="w-full sm:w-auto md:min-h-[68px] md:px-9 md:text-xl">
             Start checking
           </LinkButton>
-        ) : (
+        ) : readsInbox ? (
           <LinkButton href="/email-assistant/new" variant="main" size="lg" className="w-full sm:w-auto">Paste an email</LinkButton>
+        ) : (
+          <LinkButton href="/tasks" variant="main" size="lg" className="w-full sm:w-auto">See my tasks</LinkButton>
         )}
       </div>
 
@@ -271,8 +279,8 @@ export default async function DashboardPage() {
         </section>
       )}
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start">
-        <Card className="px-5 py-5 md:px-8 md:py-7">
+      <div className={`grid grid-cols-[minmax(0,1fr)] gap-10 lg:items-start ${readsInbox ? "lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]" : "max-w-3xl"}`}>
+        {readsInbox && <Card className="px-5 py-5 md:px-8 md:py-7">
           <SectionHeading title="Waiting for a reply" href="/email-assistant" linkLabel="Open inbox" />
           {emails.length > 0 ? (
             <div className="divide-y divide-border">
@@ -281,7 +289,7 @@ export default async function DashboardPage() {
           ) : (
             <EmptyState title="All caught up" description="New emails show up here with a reply ready." />
           )}
-        </Card>
+        </Card>}
 
         <div className="min-w-0 space-y-10 lg:pt-7">
           <section>

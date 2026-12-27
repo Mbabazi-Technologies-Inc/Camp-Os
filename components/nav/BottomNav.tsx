@@ -2,22 +2,22 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { MOBILE_NAV_ITEMS, isCheckingEmail } from "./nav-items";
+import { MOBILE_NAV_ITEMS, isCheckingEmail, navFor } from "./nav-items";
 
 // Pages reached from More, so More lights up on them.
 const UNDER_MORE = ["/more", "/groups", "/people", "/chat", "/settings", "/search"];
 
 /** The phone's bottom bar. */
-export function BottomNav({ badges = {} }: { badges?: Record<string, number> }) {
+export function BottomNav({ badges = {}, readsInbox }: { badges?: Record<string, number>; readsInbox: boolean }) {
   const pathname = usePathname();
   if (isCheckingEmail(pathname)) return null;
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-border bg-surface px-1.5 pt-2 md:hidden"
+      className="fixed inset-x-0 bottom-0 z-20 grid auto-cols-fr grid-flow-col border-t border-border bg-surface px-1.5 pt-2 md:hidden"
       style={{ paddingBottom: "max(env(safe-area-inset-bottom), 0.375rem)" }}
     >
-      {MOBILE_NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+      {navFor(MOBILE_NAV_ITEMS, readsInbox).map(({ href, label, icon: Icon }) => {
         const active = href === "/more" ? UNDER_MORE.some((p) => pathname.startsWith(p)) : pathname.startsWith(href);
         // Team chat lives under More, so its unread count shows there.
         const count = badges[href === "/more" ? "/chat" : href] ?? 0;

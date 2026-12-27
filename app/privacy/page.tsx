@@ -40,13 +40,14 @@ export default function PrivacyPage() {
           <li>OpenAI writes the replies.</li>
           <li>Postmark receives email, if the camp forwards it to us.</li>
           <li>Google, if the camp connects Gmail or Google Calendar.</li>
+          <li>Apple, Google, Microsoft or Mozilla pass on notifications, if someone turns them on. These never include email or message text.</li>
           <li>Stripe takes payment. We never see or store card numbers.</li>
         </ul>
         <p>Apart from the database, these companies may handle information outside Canada, including in the United States.</p>
       </Clause>
       <Clause title="Who can see it">
         <p>
-          Only people the camp has invited. One camp can&apos;t see another&apos;s records, and the database itself enforces that.
+          Only people the camp has invited. Families&apos; emails are open only to directors and the staff they choose. One camp can&apos;t see another&apos;s records, and the database itself enforces that.
           The keys to a connected Google account can&apos;t be read by anyone who signs in.
         </p>
       </Clause>

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireWritableCamp } from "@/lib/auth";
+import { requireWritableInbox } from "@/lib/auth";
 import { prepareReply } from "@/lib/email-intake";
 import { markSynced } from "@/lib/google-tokens";
 import { getGmailConnection } from "@/lib/gmail-account";
@@ -23,7 +23,7 @@ function revalidateEmailViews(id?: string) {
 }
 
 export async function createEmailDraft(formData: FormData) {
-  const { supabase, campId } = await requireWritableCamp();
+  const { supabase, campId } = await requireWritableInbox();
 
   const originalEmail = field(formData, "original_email").trim();
   if (!originalEmail) {
@@ -79,7 +79,7 @@ async function nextToCheck(supabase: Supabase, campId: string, id: string, creat
  * finishes the email. Nothing here sends anything.
  */
 export async function saveEmailDraft(id: string, formData: FormData) {
-  const { supabase, campId, userId, fullName } = await requireWritableCamp();
+  const { supabase, campId, userId, fullName } = await requireWritableInbox();
 
   const editedDraft = field(formData, "edited_draft");
   const category = (field(formData, "category") || "other") as EmailCategory;
@@ -189,7 +189,7 @@ export async function saveEmailDraft(id: string, formData: FormData) {
 }
 
 export async function regenerateDraft(id: string, formData: FormData) {
-  const { supabase, campId } = await requireWritableCamp();
+  const { supabase, campId } = await requireWritableInbox();
 
   const { data: draft } = await supabase
     .from("email_drafts")
@@ -229,7 +229,7 @@ export async function regenerateDraft(id: string, formData: FormData) {
 }
 
 export async function deleteEmailDraft(id: string) {
-  const { supabase, campId } = await requireWritableCamp();
+  const { supabase, campId } = await requireWritableInbox();
 
   await supabase.from("email_drafts").delete().eq("id", id).eq("camp_id", campId);
 
@@ -270,7 +270,7 @@ async function addSuggestedTask(supabase: Supabase, campId: string, userId: stri
 // Pulls recent Gmail inbox messages into the assistant, skipping anything
 // already imported, and runs AI triage on each new one.
 export async function syncGmailInbox() {
-  const { supabase, campId } = await requireWritableCamp();
+  const { supabase, campId } = await requireWritableInbox();
 
   const connection = await getGmailConnection(supabase, campId);
   if (!connection) {

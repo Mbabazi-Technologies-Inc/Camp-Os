@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requireInbox } from "@/lib/auth";
 import { createEmailDraft } from "../actions";
 import { Input, Label } from "@/components/ui/Field";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -10,6 +11,7 @@ export default async function NewEmailPage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
+  await requireInbox();
   const params = await searchParams;
 
   return (

@@ -13,7 +13,9 @@ import {
   disconnectCalendar,
   disconnectGmail,
   inviteMember,
+  removeMember,
   revokeInvite,
+  setInboxAccess,
   updateCampName,
   updateContacts,
   updateRegistrationPortal,
@@ -49,7 +51,7 @@ export default async function SettingsPage({
 
   const [{ data: camp }, { data: members }, { data: invites }, { data: gmail }, { data: calendar }] = await Promise.all([
     supabase.from("camps").select("*").eq("id", campId).maybeSingle(),
-    supabase.from("profiles").select("id, full_name, role").eq("camp_id", campId).order("created_at", { ascending: true }),
+    supabase.from("profiles").select("id, full_name, role, inbox_access").eq("camp_id", campId).order("created_at", { ascending: true }),
     supabase
       .from("camp_invites")
       .select("*")
@@ -233,15 +235,34 @@ export default async function SettingsPage({
 
       <GroupTitle>Your team</GroupTitle>
       <div className="space-y-4">
-        <SectionCard title="People who can sign in">
+        <SectionCard
+          title="People who can sign in"
+          description="Directors can always open the inbox. Parents write about health, payments and family matters, so other staff can't see it unless a director lets them."
+        >
           <ul className="divide-y divide-border">
             {(members ?? []).map((member) => (
-              <li key={member.id} className="flex items-center justify-between gap-3 py-3 first:pt-0">
+              <li key={member.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0">
                 <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">
                   {member.full_name || "No name yet"}
                   {member.id === userId && <span className="font-normal text-muted"> (you)</span>}
                 </span>
-                <span className="text-muted">{member.role === "director" ? "Director" : "Staff"}</span>
+                <span className="flex flex-wrap items-center gap-3 text-muted">
+                  {member.role === "director" ? "Director" : member.inbox_access ? "Staff, can open the inbox" : "Staff"}
+                  {isDirector && member.role === "staff" && (
+                    <form action={setInboxAccess.bind(null, member.id, !member.inbox_access)}>
+                      <SubmitButton pendingText="Saving..." variant="secondary" aria-label={`${member.inbox_access ? "Stop" : "Let"} ${member.full_name || "this person"} ${member.inbox_access ? "opening" : "open"} the inbox`}>
+                        {member.inbox_access ? "Stop inbox access" : "Let them open the inbox"}
+                      </SubmitButton>
+                    </form>
+                  )}
+                  {isDirector && member.role === "staff" && (
+                    <form action={removeMember.bind(null, member.id)}>
+                      <ConfirmButton size="md" confirmMessage={`Remove ${member.full_name || "this person"}? They lose access to your camp straight away.`} variant="ghost" className="text-danger">
+                        Remove
+                      </ConfirmButton>
+                    </form>
+                  )}
+                </span>
               </li>
             ))}
             {(invites ?? []).map((invite) => (
@@ -269,7 +290,7 @@ export default async function SettingsPage({
                 </div>
                 <SubmitButton pendingText="Inviting...">Invite</SubmitButton>
               </div>
-              <p className="mt-2 text-muted">Then tell them to create an account with that address. They&apos;ll join your camp as staff.</p>
+              <p className="mt-2 text-muted">Then tell them to create an account with that address. They&apos;ll join your camp as staff. Add them under Staff with the same email, so tasks and messages reach them.</p>
             </form>
           )}
         </SectionCard>

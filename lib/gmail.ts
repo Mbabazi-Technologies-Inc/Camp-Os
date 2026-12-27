@@ -153,9 +153,11 @@ export async function createReplyDraft(
     ? input.subject
     : `Re: ${input.subject}`;
 
+  // A line break in either would start a new header, such as Bcc.
+  const oneLine = (value: string) => value.replace(/[\r\n]+/g, " ");
   const headers = [
-    `To: ${input.to}`,
-    `Subject: ${subject}`,
+    `To: ${oneLine(input.to)}`,
+    `Subject: ${oneLine(subject)}`,
     'Content-Type: text/plain; charset="UTF-8"',
     "MIME-Version: 1.0",
   ];

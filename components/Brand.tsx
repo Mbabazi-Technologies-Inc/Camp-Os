@@ -1,7 +1,7 @@
 import { brandInitial } from "@/lib/brand";
 
-// The product's logo mark: its initial on the brand gradient, matching the
-// generated app icon (lib/brand-icon.tsx). Both follow lib/brand.ts.
+// The product's initial on its main colour, for the setup page. The logo itself
+// (lib/logo.ts) is only for the browser tab, home screen and link previews.
 export function BrandMark({
   size = "md",
   tone = "gradient",
