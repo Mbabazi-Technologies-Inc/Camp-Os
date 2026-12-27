@@ -4,7 +4,7 @@ import { brand } from "./brand";
 // screen and link previews, not inside the app. Drawn on a 100-unit square.
 const mark = `
   <path d="M50 18 L19 66 H81 Z" fill="${brand.colors.onPrimary}" stroke="${brand.colors.onPrimary}" stroke-width="7" stroke-linejoin="round"/>
-  <path d="M50 40 L38 69.5 H62 Z" fill="${brand.colors.primary}"/>
+  <path d="M50 40 L37.4 71 H62.6 Z" fill="${brand.colors.primary}"/>
   <path d="M16 82 C27 74 38 74 50 82 S73 90 84 82" fill="none" stroke="${brand.colors.accent}" stroke-width="8" stroke-linecap="round"/>`;
 
 /** `maskable` fills the corners and keeps the drawing inside the circle Android may cut. */
