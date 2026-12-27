@@ -8,8 +8,7 @@ import { ConfirmButton } from "@/components/ui/ConfirmButton";
 import { CopyButton } from "@/components/email/CopyButton";
 import { DraftSources } from "@/components/email/DraftSources";
 import { EmailCheck } from "@/components/email/EmailCheck";
-import { SENSITIVE_LABEL } from "@/lib/ai/sensitive";
-import { emailHeading } from "@/lib/email-heading";
+import { emailHeading, isPersonalEmail } from "@/lib/email-heading";
 import { formatDateRange, formatDueDate, formatRelativeTime } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Check a reply" };
@@ -39,8 +38,8 @@ export default async function EmailDraftPage({
   const from = [draft.sender_name || draft.sender_email || "Pasted email", draft.subject, formatRelativeTime(draft.created_at)]
     .filter(Boolean)
     .join(", ");
-  const personal = Boolean(draft.ai_summary?.startsWith(SENSITIVE_LABEL));
-  const heading = personal ? `${who} needs a personal reply` : emailHeading(draft);
+  const personal = isPersonalEmail(draft);
+  const heading = draft.body_removed_at ? emailHeading(draft) : personal ? `${who} needs a personal reply` : emailHeading(draft);
   const reply = draft.edited_draft ?? draft.ai_draft ?? "";
 
   if (draft.status !== "pending") {
@@ -49,7 +48,17 @@ export default async function EmailDraftPage({
         <BackLink href="/email-assistant" label="Inbox" />
         <h1 className="text-[30px] font-bold leading-[1.1] tracking-[-0.03em] [overflow-wrap:anywhere] md:text-[44px]">{heading}</h1>
         <p className="mt-2 font-medium text-muted">{from}</p>
-        {draft.status === "approved" && (
+        {draft.approved_at && (
+          <p className="mt-1 text-muted">
+            Approved{draft.approved_by_name ? ` by ${draft.approved_by_name}` : ""}, {formatRelativeTime(draft.approved_at)}
+          </p>
+        )}
+        {draft.body_removed_at && (
+          <p className="mt-6 rounded-3xl bg-surface p-5 md:p-8">
+            The text of this private email was removed, as your camp chose in Settings.
+          </p>
+        )}
+        {draft.status === "approved" && !draft.body_removed_at && (
           <section className="mt-6 rounded-3xl bg-surface p-5 md:p-8">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-lg font-bold">Your reply</h2>
@@ -65,10 +74,12 @@ export default async function EmailDraftPage({
             <Link href={`/groups/${draft.retreat_group_id}`} className="font-bold underline underline-offset-4">Open it in Groups</Link>
           </p>
         )}
-        <section className="mt-6 px-1">
-          <h2 className="font-bold">Their email</h2>
-          <p className="mt-2 whitespace-pre-wrap leading-relaxed [overflow-wrap:anywhere]">{draft.original_email}</p>
-        </section>
+        {!draft.body_removed_at && (
+          <section className="mt-6 px-1">
+            <h2 className="font-bold">Their email</h2>
+            <p className="mt-2 whitespace-pre-wrap leading-relaxed [overflow-wrap:anywhere]">{draft.original_email}</p>
+          </section>
+        )}
         <form action={deleteEmailDraft.bind(null, draft.id)} className="mt-6">
           <ConfirmButton confirmMessage="Delete this email and its reply? This can't be undone." variant="ghost" className="text-danger">
             Delete
@@ -108,6 +119,7 @@ export default async function EmailDraftPage({
       urgency={draft.urgency ?? "medium"}
       isGmail={draft.source === "gmail"}
       personal={personal}
+      problem={draft.draft_problem}
       medical={draft.category === "medical"}
       sources={draft.ai_sources}
       task={

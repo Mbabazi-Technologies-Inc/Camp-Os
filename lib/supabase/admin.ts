@@ -1,5 +1,7 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
+import { isSupabaseConfigured } from "@/lib/env";
+import { createDemoClient } from "@/lib/demo/client";
 import type { Database } from "./database.types";
 import type { BillingPatch, CampBillingStore, SubscriptionTarget } from "@/lib/stripe/webhook";
 
@@ -12,6 +14,18 @@ export function createAdminClient() {
   return createClient<Database>(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+}
+
+/**
+ * For server code that must write what a signed-in person may not (Google keys,
+ * sync times, connections). Check the person's role first. In demo mode it is
+ * the same in-memory data everything else uses.
+ */
+export function createServerStore() {
+  if (!isSupabaseConfigured()) {
+    return createDemoClient(true) as unknown as ReturnType<typeof createAdminClient>;
+  }
+  return createAdminClient();
 }
 
 // Stripe ids are plain [A-Za-z0-9_]; anything else is rejected before it goes

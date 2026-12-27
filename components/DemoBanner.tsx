@@ -29,7 +29,7 @@ export async function DemoBanner() {
     : " Replies come from simple rules, not the full AI.";
 
   return (
-    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 bg-accent-soft px-4 py-1.5 text-center">
+    <div data-app-chrome className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 bg-accent-soft px-4 py-1.5 text-center">
       <p className="text-[13px] text-foreground">
         <FlaskConical size={12} className="inline-block mr-1.5 -mt-0.5 text-warning" />
         <strong className="font-semibold">Demo:</strong> {DEMO_CAMP_NAME} is made up.{aiNote}

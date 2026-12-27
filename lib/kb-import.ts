@@ -319,7 +319,7 @@ export async function fetchFaqPage(
     }
     const type = response.headers.get("content-type") ?? "";
     if (!/text\/html|application\/xhtml\+xml/i.test(type)) {
-      throw new ImportError("That address isn't a web page. PDF handbooks are coming separately.");
+      throw new ImportError("That address isn't a web page. If it's a PDF handbook, download it and add it below.");
     }
     const declared = Number(response.headers.get("content-length") ?? "0");
     if (declared > IMPORT_LIMITS.maxBytes) throw new ImportError("That page is too large to import.");

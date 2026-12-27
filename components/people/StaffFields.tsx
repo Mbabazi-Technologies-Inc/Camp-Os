@@ -53,7 +53,7 @@ export function StaffFields({ member, teams }: { member?: Staff; teams: string[]
           <Label htmlFor="access_ends">Access ends</Label>
           <Input id="access_ends" name="access_ends" type="date" defaultValue={member?.access_ends ?? ""} />
         </div>
-        <label className="col-span-2 flex items-center gap-2.5 rounded-xl border border-border px-3 py-2.5 text-sm">
+        <label className="col-span-2 flex items-center gap-2.5 rounded-xl border border-border px-3 py-2.5 text-base">
           <input
             type="checkbox"
             name="under_18"
@@ -89,7 +89,7 @@ export function staffTags(member: Staff, today: string): { label: string; tone: 
   if (member.season === "summer") {
     const ended = member.access_ends && member.access_ends < today;
     tags.push({
-      label: ended ? "Summer · access ended" : "Summer",
+      label: ended ? "Summer, access ended" : "Summer",
       tone: ended ? "bg-surface-muted text-muted" : "bg-accent-soft text-warning",
     });
   }

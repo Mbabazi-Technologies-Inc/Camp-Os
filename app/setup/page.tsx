@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { Card } from "@/components/ui/Card";
 import { BrandMark } from "@/components/Brand";
 import { isGoogleConfigured, isOpenAIConfigured, isSupabaseConfigured } from "@/lib/env";
@@ -52,6 +53,8 @@ export default function SetupPage() {
   const supabaseReady = isSupabaseConfigured();
   const openaiReady = isOpenAIConfigured();
   const googleReady = isGoogleConfigured();
+  // For setting the app up. Once it runs, which keys it has is nobody's business.
+  if (supabaseReady && openaiReady) redirect("/login");
 
   return (
     <div className="min-h-screen bg-background px-4 py-10 md:py-14">

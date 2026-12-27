@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireWritableCamp } from "@/lib/auth";
 import { exchangeCodeForTokens, getGmailAddress } from "@/lib/gmail";
+import { saveConnection } from "@/lib/google-tokens";
 import { brand } from "@/lib/brand";
 
 export async function GET(request: NextRequest) {
@@ -20,7 +21,8 @@ export async function GET(request: NextRequest) {
 
   // Outside the try: its redirects (signed out, read-only camp) must not be
   // swallowed by the catch below.
-  const { supabase, campId, userId } = await requireWritableCamp();
+  const { campId, userId, role } = await requireWritableCamp();
+  if (role !== "director") return fail("Only directors can connect Gmail.");
 
   try {
 
@@ -34,16 +36,7 @@ export async function GET(request: NextRequest) {
     }
 
     const email = await getGmailAddress(tokens.access_token);
-    const expiresAt = new Date(Date.now() + tokens.expires_in * 1000).toISOString();
-
-    await supabase.from("gmail_accounts").upsert({
-      camp_id: campId,
-      email,
-      access_token: tokens.access_token,
-      refresh_token: tokens.refresh_token,
-      expires_at: expiresAt,
-      connected_by: userId,
-    });
+    await saveConnection("gmail", campId, userId, email, { ...tokens, refresh_token: tokens.refresh_token });
 
     const response = NextResponse.redirect(
       new URL(

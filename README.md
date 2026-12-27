@@ -147,6 +147,10 @@ To turn it on:
 When a trial ends without an active subscription, the camp becomes read-only: nothing is
 deleted, and billing and sign-out keep working.
 
+## Going live
+
+[docs/LAUNCH.md](docs/LAUNCH.md) lists every step, in order, and what each one needs.
+
 ## Checks
 
 `npm run verify` runs everything CI runs: lint, typecheck, unit tests, build, the database

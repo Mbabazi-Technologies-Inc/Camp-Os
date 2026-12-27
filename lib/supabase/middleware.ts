@@ -3,8 +3,17 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isSupabaseConfigured } from "@/lib/env";
 import { DEMO_COOKIE } from "@/lib/demo/client";
 
-// The Stripe webhook has no user session; it authenticates by signature.
-const PUBLIC_PATHS = ["/login", "/auth", "/setup", "/api/stripe/webhook"];
+// The webhooks and the daily job have no user session; each checks its own secret.
+const PUBLIC_PATHS = [
+  "/login",
+  "/auth",
+  "/setup",
+  "/privacy",
+  "/terms",
+  "/api/stripe/webhook",
+  "/api/inbound/email",
+  "/api/cron/daily",
+];
 
 function redirectTo(request: NextRequest, pathname: string, search?: string) {
   const url = request.nextUrl.clone();

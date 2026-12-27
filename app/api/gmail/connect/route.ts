@@ -17,7 +17,12 @@ export async function GET(request: NextRequest) {
   }
 
   // Ensures the user is signed in before starting OAuth.
-  await requireWritableCamp();
+  const { role } = await requireWritableCamp();
+  if (role !== "director") {
+    return NextResponse.redirect(
+      new URL("/settings?error=" + encodeURIComponent("Only directors can connect Gmail."), request.url)
+    );
+  }
 
   const state = randomBytes(16).toString("hex");
   const redirectUri = new URL("/api/gmail/callback", request.url).toString();

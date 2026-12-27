@@ -5,6 +5,7 @@ import { Input, Label } from "@/components/ui/Field";
 import { isSupabaseConfigured } from "@/lib/env";
 import type { Metadata } from "next";
 import { brand } from "@/lib/brand";
+import { MIN_PASSWORD } from "@/lib/password";
 import { CompanyCredit } from "@/components/CompanyCredit";
 
 export async function generateMetadata({
@@ -72,6 +73,11 @@ export default async function LoginPage({
                 <Input id="password" name="password" type="password" autoComplete="current-password" required className="!h-13" />
               </div>
               <Button type="submit" variant={demoMode ? "secondary" : "main"} size="lg">Sign in</Button>
+              {!demoMode && (
+                <p>
+                  <Link href="/login/reset" className="font-semibold underline underline-offset-4">Forgot your password?</Link>
+                </p>
+              )}
             </form>
           ) : (
             <form action={signUp} className="mt-5 space-y-4">
@@ -88,8 +94,8 @@ export default async function LoginPage({
                 <Input id="signup-email" name="email" type="email" autoComplete="email" required className="!h-13" />
               </div>
               <div>
-                <Label htmlFor="signup-password">Password, at least 6 characters</Label>
-                <Input id="signup-password" name="password" type="password" autoComplete="new-password" minLength={6} required className="!h-13" />
+                <Label htmlFor="signup-password">Password, at least {MIN_PASSWORD} characters</Label>
+                <Input id="signup-password" name="password" type="password" autoComplete="new-password" minLength={MIN_PASSWORD} required className="!h-13" />
               </div>
               <Button type="submit" variant={demoMode ? "secondary" : "main"} size="lg">Create account</Button>
             </form>
@@ -100,6 +106,10 @@ export default async function LoginPage({
             <Link href={mode === "signin" ? "/login?mode=signup" : "/login?mode=signin"} className="font-semibold underline underline-offset-4">
               {mode === "signin" ? "Create an account" : "Sign in"}
             </Link>
+          </p>
+          <p className="mt-6 text-muted">
+            <Link href="/privacy" className="underline underline-offset-4">Privacy</Link> and{" "}
+            <Link href="/terms" className="underline underline-offset-4">terms</Link>
           </p>
           <p className="mt-10 text-muted lg:hidden"><CompanyCredit /></p>
         </div>

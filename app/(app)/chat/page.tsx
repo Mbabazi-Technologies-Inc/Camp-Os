@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { MessagesSquare as MessagesSquareIcon } from "lucide-react";
 import { Hash, Lock, MessageCircle, Sun, Trees } from "lucide-react";
 import { requireCamp } from "@/lib/auth";
 import { getChannelList, loginIdFor } from "@/lib/chat";
@@ -47,7 +46,7 @@ export default async function ChatPage() {
 
   return (
     <div>
-      <PageHeader icon={MessagesSquareIcon} eyebrow="Camp chat" title="Chat" description="Channels for the team, and one for every retreat group." />
+      <PageHeader title="Team chat" description="Channels for the team, and one for every retreat group." />
 
       {role === "director" && (
         <AddPanel label="New channel">
@@ -68,13 +67,13 @@ export default async function ChatPage() {
         </AddPanel>
       )}
 
-      <div className="space-y-6">
-        {SECTIONS.map(({ kind, title, icon: Icon }) => {
+      <div className="space-y-9">
+        {SECTIONS.map(({ kind, title }) => {
           const list = channels.filter((c) => c.kind === kind);
           if (list.length === 0) return null;
           return (
             <section key={kind}>
-              <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">{title}</h2>
+              <h2 className="mb-3 px-1 text-xl font-bold tracking-[-0.02em]">{title}</h2>
               <Card>
                 <ul className="divide-y divide-border">
                   {list.map((channel) => {
@@ -83,29 +82,22 @@ export default async function ChatPage() {
                       <li key={channel.id}>
                         <Link
                           href={`/chat/${channel.name}`}
-                          className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-muted/50"
+                          className="flex items-center gap-3 px-5 py-4 md:px-8 transition-colors hover:bg-surface-muted/50"
                         >
-                          <span
-                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                              kind === "standing" ? "bg-surface-muted text-muted" : "bg-accent-soft text-warning"
-                            }`}
-                          >
-                            <Icon size={17} />
-                          </span>
                           <span className="min-w-0 flex-1">
-                            <span className={`block truncate ${channel.unread ? "font-bold text-foreground" : "font-medium text-foreground"}`}>
+                            <span className={`block truncate ${channel.unread ? "font-bold text-foreground" : "font-semibold text-foreground"}`}>
                               {channel.label}
-                              {channel.meta && <span className="ml-2 text-xs font-normal text-muted">{channel.meta}</span>}
+                              {channel.meta && <span className="ml-2 text-[15px] font-normal text-muted">{channel.meta}</span>}
                             </span>
                             {last && (
-                              <span className="block truncate text-sm text-muted">
+                              <span className="block truncate text-muted">
                                 {last.author_name ? `${last.author_name.split(" ")[0]}: ` : ""}
                                 {last.body}
                               </span>
                             )}
                           </span>
                           {channel.unread > 0 && (
-                            <span className="rounded-full bg-accent px-2 text-xs font-bold leading-5 text-foreground">{channel.unread}</span>
+                            <span className="rounded-full bg-accent px-2 min-w-6 text-center text-[13px] font-bold leading-6 text-foreground">{channel.unread}</span>
                           )}
                         </Link>
                       </li>
@@ -118,7 +110,7 @@ export default async function ChatPage() {
         })}
 
         <section id="people" className="scroll-mt-20">
-          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Message someone</h2>
+          <h2 className="mb-3 px-1 text-xl font-bold tracking-[-0.02em]">Message someone</h2>
           <Card>
             <ul className="divide-y divide-border">
               {people.map((member) => {
@@ -132,19 +124,19 @@ export default async function ChatPage() {
                       <button
                         type="submit"
                         disabled={Boolean(blocked) || noLogin}
-                        className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-muted/50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                        className="flex w-full items-center gap-3 px-5 py-4 md:px-8 text-left transition-colors hover:bg-surface-muted/50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                       >
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-bold text-primary">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-bold text-primary">
                           {initials(name)}
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate font-medium text-foreground">{name}</span>
-                          <span className="block truncate text-sm text-muted">
+                          <span className="block truncate font-semibold text-foreground">{name}</span>
+                          <span className="block truncate text-muted">
                             {blocked
                               ? "Under 18: message them in a channel instead"
                               : noLogin
                                 ? "Hasn't signed in to the app yet"
-                                : [member.role, member.team].filter(Boolean).join(" · ")}
+                                : [member.role, member.team].filter(Boolean).join(", ")}
                           </span>
                         </span>
                         {blocked ? (

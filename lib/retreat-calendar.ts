@@ -1,6 +1,7 @@
 import type { createClient } from "@/lib/supabase/server";
 import { brand } from "@/lib/brand";
 import { getCalendarConnection } from "@/lib/calendar-account";
+import { markSynced } from "@/lib/google-tokens";
 import { createEvent, deleteEvent, updateEvent, type CalendarEventInput } from "@/lib/calendar";
 import type { RetreatGroupStatus } from "@/lib/supabase/database.types";
 
@@ -90,10 +91,7 @@ export async function syncRetreatGroupToCalendar(
         .eq("id", groupId)
         .eq("camp_id", campId);
     }
-    await supabase
-      .from("calendar_accounts")
-      .update({ last_synced_at: new Date().toISOString() })
-      .eq("camp_id", campId);
+    await markSynced("calendar", campId);
   } catch {
     // Best-effort: the retreat group itself is already saved.
   }

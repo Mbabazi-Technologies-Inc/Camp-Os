@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { requireCamp } from "@/lib/auth";
+import { billingState } from "@/lib/billing";
 import { canSee } from "@/lib/chat";
 import { acknowledge } from "@/app/(app)/chat/actions";
 import { campTimeNow, ensureRoutineTasks, getMyStaff, myTasksFilter } from "@/lib/routines";
@@ -55,7 +56,7 @@ export default async function DashboardPage() {
     { data: teamToday },
     { data: teamOverdue },
   ] = await Promise.all([
-    supabase.from("camps").select("name, created_at, registration_portal_url").eq("id", campId).maybeSingle(),
+    supabase.from("camps").select("name, created_at, registration_portal_url, trial_ends_at, subscription_status, stripe_customer_id, stripe_subscription_id").eq("id", campId).maybeSingle(),
     supabase
       .from("tasks")
       .select("*")
@@ -210,6 +211,11 @@ export default async function DashboardPage() {
     .filter(Boolean)
     .join(" ");
 
+  // In the last days of the trial, a director can take the numbers to the board.
+  const trialDaysLeft = camp ? billingState(camp).trialDaysLeft : null;
+  const showTrialSummary =
+    isDirector && camp?.subscription_status === "trialing" && trialDaysLeft !== null && trialDaysLeft <= TRIAL_SUMMARY_DAYS;
+
   const nextGroup = upcomingGroups.find((g) => g.status === "confirmed");
   const laterGroups = upcomingGroups.filter((g) => g.id !== nextGroup?.id);
 
@@ -232,6 +238,19 @@ export default async function DashboardPage() {
       </div>
 
       {setupFirst && setupCard}
+
+      {showTrialSummary && (
+        <Card className="mb-8 flex flex-wrap items-center justify-between gap-4 p-5 md:px-8">
+          <p>
+            <span className="block text-lg font-bold">Your trial so far</span>
+            <span className="text-muted">
+              {trialDaysLeft! > 0 ? `${trialDaysLeft} ${trialDaysLeft === 1 ? "day" : "days"} left. ` : "Your trial has ended. "}
+              See what it saved, on one page for your board.
+            </span>
+          </p>
+          <LinkButton href={`/records?from=${campDay(camp!.created_at)}`} variant="secondary">See the summary</LinkButton>
+        </Card>
+      )}
 
       {/* Announcements waiting for my OK come before everything else */}
       {toConfirm.length > 0 && (
@@ -357,6 +376,11 @@ export default async function DashboardPage() {
     </div>
   );
 }
+
+/** Days before the trial ends when Home offers the summary (day 25 of 30). */
+const TRIAL_SUMMARY_DAYS = 5;
+
+const campDay = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: CAMP_TIME_ZONE }).format(new Date(iso));
 
 const NUMBER_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
 /** "Four", or "14" once words get long. */

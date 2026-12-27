@@ -67,6 +67,26 @@ export function ImportForm({ exampleUrl }: { exampleUrl: string }) {
       </Card>
 
       <Card className="p-5 md:p-8">
+        <form action={preview} className="space-y-3">
+          <input type="hidden" name="mode" value="pdf" />
+          <div>
+            <Label htmlFor="handbook">Or your parent handbook</Label>
+            <input
+              id="handbook"
+              name="handbook"
+              type="file"
+              accept="application/pdf,.pdf"
+              required
+              className="block w-full rounded-xl border border-primary/30 bg-surface p-2 text-base file:mr-3 file:h-10 file:cursor-pointer file:rounded-full file:border-0 file:bg-surface-muted file:px-4 file:font-semibold file:text-foreground"
+            />
+            <p className="mt-1.5 text-muted">A PDF up to 4 MB. We read it once and don&apos;t keep the file.</p>
+          </div>
+          {previewState.pdfError ? <p role="alert" className="font-medium text-danger">{previewState.pdfError}</p> : null}
+          <SubmitButton pendingText="Reading the handbook..." className="w-full sm:w-auto">Read the handbook</SubmitButton>
+        </form>
+      </Card>
+
+      <Card className="p-5 md:p-8">
         {/* Keyed so a blocked page opens this box with the message. */}
         <details key={`paste-${previewState.at ?? 0}`} open={previewState.blocked || undefined}>
           <summary className="cursor-pointer font-semibold text-foreground">

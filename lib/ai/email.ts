@@ -5,12 +5,14 @@ import { cleanEnquiry, type GroupEnquiry } from "@/lib/enquiry";
 import { resolveSources, selectKnowledge, type KnowledgeSource } from "./kb-select";
 import { analyzeOffline, gradeUrgency } from "./offline";
 import {
-  SENSITIVE_HOLDING_DRAFT,
+  holdingDraft,
   categoryForSensitive,
   scanEmail,
   sensitiveSummary,
   type SensitiveKind,
 } from "./sensitive";
+import { aiModel, reasoningFor } from "./model";
+import { contactLines, type CampContacts } from "@/lib/contacts";
 import { portalPromptLine } from "@/lib/registration-portal";
 import type { EmailCategory, EmailUrgency } from "@/lib/supabase/database.types";
 
@@ -112,7 +114,8 @@ export const POLICY_QUESTION_NOTE =
 export function sensitiveAnalysis(
   senderName: string | null,
   kinds: SensitiveKind[],
-  text = ""
+  text = "",
+  contacts: CampContacts = {}
 ): EmailAnalysis {
   const category = categoryForSensitive(kinds);
   // Sensitive emails are at least "high"; local rules can raise them to
@@ -122,7 +125,7 @@ export function sensitiveAnalysis(
     category,
     urgency,
     summary: sensitiveSummary(kinds),
-    draft: SENSITIVE_HOLDING_DRAFT,
+    draft: holdingDraft(contactLines(kinds, text, contacts)),
     suggested_task: {
       title: senderName
         ? `Reply personally to ${senderName} (sensitive email)`
@@ -143,6 +146,8 @@ export async function analyzeAndDraftEmail(input: {
   instructions?: string;
   /** The camp's registration portal (e.g. CampBrain); drafts point form, payment and account questions to it. */
   registrationPortalUrl?: string | null;
+  /** Who handles health, meals and payments; the holding reply points to them. */
+  contacts?: CampContacts;
 }): Promise<EmailAnalysis> {
   // Sensitive-content guard, tier 1: a family's own medical, payment and
   // incident details never go to the model. The director handles these
@@ -156,7 +161,8 @@ export async function analyzeAndDraftEmail(input: {
     return sensitiveAnalysis(
       input.senderName ?? null,
       scan.kinds,
-      [input.subject, input.originalEmail].filter(Boolean).join("\n")
+      [input.subject, input.originalEmail].filter(Boolean).join("\n"),
+      input.contacts
     );
   }
 
@@ -167,7 +173,7 @@ export async function analyzeAndDraftEmail(input: {
   }
 
   const client = getOpenAIClient();
-  const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
+  const model = aiModel();
 
   const today = todayISODate();
   const knowledge = buildKnowledgeBase(input.knowledgeBase, input);
@@ -189,6 +195,7 @@ export async function analyzeAndDraftEmail(input: {
 
   const completion = await client.chat.completions.create({
     model,
+    ...reasoningFor(model),
     messages: [
       { role: "system", content: SYSTEM_PROMPT },
       { role: "user", content: userMessage },

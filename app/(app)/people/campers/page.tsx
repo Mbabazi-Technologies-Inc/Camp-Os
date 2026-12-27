@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Tent as TentIcon } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { createCamper } from "../actions";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { initials } from "@/lib/initials";
 import { AddPanel } from "@/components/ui/AddPanel";
+import { PersonRow } from "@/components/people/PersonRow";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input, Select, Textarea, Label } from "@/components/ui/Field";
@@ -44,9 +42,9 @@ export default async function CampersPage({
 
   return (
     <div>
-      <PageHeader icon={TentIcon} eyebrow="People"
+      <PageHeader
         title="Campers"
-        description="Basic records for the campers in your care."
+        description="Who's at camp, and who to call about them."
       />
 
       <AddPanel label="Add camper">
@@ -97,36 +95,19 @@ export default async function CampersPage({
 
       <SearchBox placeholder="Search campers by name or cabin..." defaultValue={q} />
 
-      <Card className="px-3">
+      <Card className="px-5 py-2 md:px-8 md:py-3">
         {campers && campers.length > 0 ? (
           <div className="divide-y divide-border">
             {campers.map((camper) => {
               const guardian = camper.guardian_id ? guardianById.get(camper.guardian_id) : null;
               return (
-                <Link
+                <PersonRow
                   key={camper.id}
                   href={`/people/campers/${camper.id}`}
-                  className="group flex items-center gap-3 py-3 px-1"
-                >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold bg-forest-soft text-forest">
-                    {initials(`${camper.first_name} ${camper.last_name}`)}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium text-foreground truncate transition-colors group-hover:text-primary">
-                      {camper.first_name} {camper.last_name}
-                    </p>
-                    <p className="text-sm text-muted truncate">
-                      {[camper.cabin, camper.age ? `Age ${camper.age}` : null]
-                        .filter(Boolean)
-                        .join(" · ") || "No cabin or age on file"}
-                    </p>
-                  </div>
-                  {guardian && (
-                    <span className="text-xs text-muted shrink-0">
-                      {guardian.first_name} {guardian.last_name}
-                    </span>
-                  )}
-                </Link>
+                  name={`${camper.first_name} ${camper.last_name}`}
+                  detail={[camper.cabin, camper.age != null ? `age ${camper.age}` : null].filter(Boolean).join(", ") || "No cabin or age yet"}
+                  aside={guardian ? `${guardian.first_name} ${guardian.last_name}` : null}
+                />
               );
             })}
           </div>

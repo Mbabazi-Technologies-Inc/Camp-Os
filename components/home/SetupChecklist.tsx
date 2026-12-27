@@ -71,7 +71,7 @@ export function SetupChecklist({
               </Link>
               {step.id === "answers" && !step.done && (
                 <div className="flex flex-wrap gap-2">
-                  <LinkButton href="/knowledge-base/import">Bring in from our website</LinkButton>
+                  <LinkButton href="/knowledge-base/import">Bring in answers</LinkButton>
                   {showStarterPack && (
                     <form action={addStarterPack}>
                       <SubmitButton pendingText="Adding..." variant="secondary">Start with common answers</SubmitButton>

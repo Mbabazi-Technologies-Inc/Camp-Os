@@ -12,7 +12,7 @@ export function TopBar({ campName }: { campName: string | null }) {
   const pathname = usePathname();
   if (isCheckingEmail(pathname)) return null;
   return (
-    <header
+    <header data-app-chrome
       className="sticky top-0 z-20 flex items-center justify-between bg-background/95 px-4 backdrop-blur md:hidden"
       style={{ paddingTop: "env(safe-area-inset-top)" }}
     >

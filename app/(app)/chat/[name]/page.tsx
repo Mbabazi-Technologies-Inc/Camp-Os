@@ -25,7 +25,7 @@ export const dynamic = "force-dynamic";
 type Message = Database["public"]["Tables"]["messages"]["Row"];
 
 // A steady colour per person, so faces are easy to tell apart in a busy channel.
-const AVATAR_COLOURS = ["#d98d2b", "#14586b", "#3c7146", "#7a5c9a", "#b4532a", "#2d7d8a", "#5a6fa8", "#8a6a2d"];
+const AVATAR_COLOURS = ["#8a5410", "#14586b", "#1f6b48", "#6a4c8a", "#a5371b", "#1f6672", "#45598f", "#6d521f"];
 function colourFor(key: string): string {
   let hash = 0;
   for (const ch of key) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
@@ -165,7 +165,7 @@ export default async function ChannelPage({
           </Link>
           {isDirect ? (
             <span
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[15px] font-bold text-white"
               style={{ background: colourFor(label) }}
             >
               {initials(label)}
@@ -177,7 +177,7 @@ export default async function ChannelPage({
           )}
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-bold text-foreground">{label}</h1>
-            <p className="truncate text-xs text-muted">
+            <p className="truncate text-[15px] text-muted">
               {isDirect
                 ? [
                     dmWith && statusOf(dmWith, today) && `${statusOf(dmWith, today)!.emoji} ${statusOf(dmWith, today)!.text}`,
@@ -185,7 +185,7 @@ export default async function ChannelPage({
                     dmWith?.team,
                   ]
                     .filter(Boolean)
-                    .join(" · ") || "Direct message"
+                    .join(", ") || "Direct message"
                 : channel.description}
             </p>
           </div>
@@ -194,7 +194,7 @@ export default async function ChannelPage({
               <span
                 key={m.id}
                 title={m.author_name ?? ""}
-                className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-surface text-[10px] font-bold text-white"
+                className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-surface text-[13px] font-bold text-white"
                 style={{ background: colourFor(m.author_name ?? "") }}
               >
                 {initials(m.author_name ?? "?")}
@@ -204,7 +204,7 @@ export default async function ChannelPage({
           {group && (
             <Link
               href={`/groups/${group.id}`}
-              className="hidden shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-semibold text-foreground hover:bg-surface-muted sm:inline-flex"
+              className="hidden shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-base font-semibold text-foreground hover:bg-surface-muted sm:inline-flex"
             >
               Open booking <ArrowRight size={14} />
             </Link>
@@ -215,11 +215,11 @@ export default async function ChannelPage({
         {pinned && (
           <div className="flex items-center gap-2.5 border-b border-accent/20 bg-accent-soft/90 px-4 py-1.5 backdrop-blur md:px-6">
             <Pin size={13} className="shrink-0 text-warning" />
-            <details className="group/pin min-w-0 flex-1 text-sm">
+            <details className="group/pin min-w-0 flex-1 text-base">
               <summary className="cursor-pointer list-none truncate text-foreground group-open/pin:whitespace-normal [&::-webkit-details-marker]:hidden">
                 <span className="font-semibold">Pinned:</span> {pinned.body}
               </summary>
-              <p className="pb-1 text-xs text-muted">Pinned message from {pinned.author_name}</p>
+              <p className="pb-1 text-[15px] text-muted">Pinned message from {pinned.author_name}</p>
             </details>
             <form action={togglePin.bind(null, channel.id, pinned.id)}>
               <button type="submit" aria-label="Unpin" title="Unpin" className="rounded-lg p-1 text-muted hover:bg-surface hover:text-foreground">
@@ -238,7 +238,7 @@ export default async function ChannelPage({
           >
             {group.arrival_date && (
               <span className="w-12 shrink-0 rounded-xl bg-forest-soft py-1 text-center text-forest">
-                <span className="block text-[10px] font-bold uppercase tracking-wide">
+                <span className="block text-[13px] font-bold">
                   {new Date(group.arrival_date + "T00:00:00").toLocaleDateString("en-US", { month: "short" })}
                 </span>
                 <span className="block text-lg font-bold leading-tight">
@@ -248,18 +248,18 @@ export default async function ChannelPage({
             )}
             <span className="min-w-0 flex-1">
               <span className="block truncate font-semibold text-foreground">{group.name}</span>
-              <span className="block truncate text-sm text-muted">
+              <span className="block truncate text-base text-muted">
                 {formatDateRange(group.arrival_date, group.departure_date)}
                 {nightsBetween(group.arrival_date, group.departure_date) !== null &&
-                  ` · ${nightsBetween(group.arrival_date, group.departure_date)} nights`}
-                {group.contact_name && ` · ${group.contact_name}`}
+                  `, ${nightsBetween(group.arrival_date, group.departure_date)} nights`}
+                {group.contact_name && `, ${group.contact_name}`}
               </span>
             </span>
             <Badge className={RETREAT_STATUS_STYLES[group.status]}>{RETREAT_STATUS_LABELS[group.status]}</Badge>
             {group.headcount !== null && (
               <span className="hidden text-center sm:block">
                 <span className="block text-lg font-bold leading-tight text-foreground">{group.headcount}</span>
-                <span className="block text-xs text-muted">people</span>
+                <span className="block text-[15px] text-muted">people</span>
               </span>
             )}
           </Link>
@@ -272,12 +272,12 @@ export default async function ChannelPage({
               <p className="font-display text-xl font-semibold text-foreground">
                 {isDirect ? `This is the start of your conversation with ${label}` : `This is the start of #${channel.name}`}
               </p>
-              <p className="mt-1 text-sm text-muted">Say hello, share an update, or turn a message into a task.</p>
+              <p className="mt-1 text-base text-muted">Say hello, share an update, or turn a message into a task.</p>
             </div>
           )}
           {days.map((day) => (
             <div key={day.label}>
-              <div className="my-3 flex items-center gap-3 text-xs font-semibold text-muted">
+              <div className="my-3 flex items-center gap-3 text-[15px] font-semibold text-muted">
                 <span className="h-px flex-1 bg-border" />
                 {day.label}
                 <span className="h-px flex-1 bg-border" />
@@ -298,7 +298,7 @@ export default async function ChannelPage({
                     data-author={message.author_id ?? ""}
                     className="group/new"
                   >
-                    <div className="my-2 hidden items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-danger group-data-[new=true]/new:flex" role="separator">
+                    <div className="my-2 hidden items-center gap-2 text-[13px] font-bold text-danger group-data-[new=true]/new:flex" role="separator">
                       <span className="h-px flex-1 bg-danger/50" />
                       New
                     </div>
@@ -309,25 +309,25 @@ export default async function ChannelPage({
                       const waiting = audience.filter((m) => !confirmed.has(String(loginIdFor(m))));
                       const mine = message.author_id === userId;
                       return (
-                        <div className="my-3 overflow-hidden rounded-2xl border border-accent/40 bg-surface shadow-card">
-                          <div className="flex items-center gap-2 bg-accent px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-foreground">
+                        <div className="my-3 overflow-hidden rounded-2xl bg-surface shadow-card">
+                          <div className="flex items-center gap-2 bg-accent px-4 py-1.5 text-[15px] font-bold text-foreground">
                             <Megaphone size={14} /> Announcement
-                            <span className="ml-auto font-medium normal-case tracking-normal opacity-90">
-                              {message.author_name} · {clock(message.created_at)}
+                            <span className="ml-auto font-medium">
+                              {message.author_name}, {clock(message.created_at)}
                             </span>
                           </div>
-                          <p className="whitespace-pre-wrap break-words px-4 py-3 text-[15px] leading-relaxed text-foreground">
+                          <p className="whitespace-pre-wrap break-words px-4 py-3 text-[17px] leading-relaxed text-foreground">
                             {withMentions(message.body, mentionable)}
                           </p>
-                          <div className="flex flex-wrap items-center gap-3 border-t border-border bg-surface-muted/40 px-4 py-2.5 text-sm">
+                          <div className="flex flex-wrap items-center gap-3 border-t border-border bg-surface-muted/40 px-4 py-2.5 text-base">
                             {mine || role === "director" ? (
                               <details className="min-w-0 flex-1">
                                 <summary className="cursor-pointer list-none font-semibold text-foreground [&::-webkit-details-marker]:hidden">
                                   <CheckCheck size={15} className="mr-1.5 inline text-forest" />
                                   {done.length} of {audience.length} confirmed
-                                  {waiting.length > 0 && <span className="font-normal text-muted"> · see who hasn&apos;t</span>}
+                                  {waiting.length > 0 && <span className="font-normal text-muted">, see who hasn&apos;t</span>}
                                 </summary>
-                                <p className="mt-1.5 text-xs text-muted">
+                                <p className="mt-1.5 text-[15px] text-muted">
                                   {waiting.length
                                     ? `Waiting on: ${waiting.map((m) => `${m.first_name} ${m.last_name}`).join(", ")}`
                                     : "Everyone has confirmed."}
@@ -347,7 +347,7 @@ export default async function ChannelPage({
                                 <form action={acknowledge.bind(null, message.id)}>
                                   <button
                                     type="submit"
-                                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover"
+                                    className="inline-flex h-11 items-center gap-1.5 rounded-full bg-primary px-5 text-base font-semibold text-white hover:bg-primary-hover"
                                   >
                                     <Check size={15} /> Got it
                                   </button>
@@ -357,14 +357,14 @@ export default async function ChannelPage({
                         </div>
                       );
                     })() : message.kind === "system" ? (
-                      <div className="my-2 flex items-start gap-3 rounded-xl border border-dashed border-[#b9d3bf] bg-forest-soft/60 px-3 py-2 text-sm">
+                      <div className="my-2 flex items-start gap-3 rounded-xl bg-forest-soft/60 px-3 py-2 text-base">
                         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-forest text-white">
                           <Trees size={14} />
                         </span>
                         <p className="min-w-0 text-foreground">
                           <span className="font-bold">Camp office</span>
-                          <span className="ml-1.5 rounded bg-forest/15 px-1 text-[10px] font-bold tracking-wide text-forest">APP</span>
-                          <span className="ml-1.5 text-xs text-muted">{clock(message.created_at)}</span>
+                          <span className="ml-1.5 rounded bg-forest/15 px-1 text-[13px] font-bold text-forest">APP</span>
+                          <span className="ml-1.5 text-[15px] text-muted">{clock(message.created_at)}</span>
                           <span className="block">{message.body}</span>
                         </p>
                       </div>
@@ -375,12 +375,12 @@ export default async function ChannelPage({
                         } ${makingTaskFrom?.id === message.id ? "bg-surface ring-1 ring-primary/30" : ""}`}
                       >
                         {compact ? (
-                          <span className="w-9 shrink-0 pt-1 text-right text-[10px] text-muted opacity-0 group-hover:opacity-100">
+                          <span className="w-9 shrink-0 pt-1 text-right text-[13px] text-muted opacity-0 group-hover:opacity-100">
                             {clock(message.created_at).replace(/\s?[AP]M$/, "")}
                           </span>
                         ) : (
                           <span
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[15px] font-bold text-white"
                             style={{ background: colourFor(message.author_name ?? "") }}
                           >
                             {initials(message.author_name ?? "?")}
@@ -388,12 +388,12 @@ export default async function ChannelPage({
                         )}
                         <div className="min-w-0 flex-1">
                           {!compact && (
-                            <p className="text-sm">
+                            <p className="text-base">
                               <span className="font-bold text-foreground">{message.author_name}</span>
-                              <span className="ml-2 text-xs text-muted">{clock(message.created_at)}</span>
+                              <span className="ml-2 text-[15px] text-muted">{clock(message.created_at)}</span>
                             </p>
                           )}
-                          <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-foreground">
+                          <p className="whitespace-pre-wrap break-words text-[17px] leading-relaxed text-foreground">
                             {withMentions(message.body, mentionable)}
                           </p>
                           {message.task_id && tasks.get(message.task_id) && (() => {
@@ -402,7 +402,7 @@ export default async function ChannelPage({
                             return (
                               <Link
                                 href={`/tasks/${task.id}`}
-                                className="mt-1.5 inline-flex max-w-full items-center gap-2.5 rounded-lg border border-border border-l-[3px] border-l-primary bg-surface px-3 py-1.5 text-sm hover:border-primary/40"
+                                className="mt-1.5 inline-flex max-w-full items-center gap-2.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-base hover:border-primary/40"
                               >
                                 <span
                                   className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border-2 ${
@@ -414,12 +414,12 @@ export default async function ChannelPage({
                                 <span className={`truncate font-semibold ${done ? "text-muted line-through" : "text-foreground"}`}>
                                   {task.title}
                                 </span>
-                                <span className="hidden shrink-0 text-xs text-muted sm:inline">
+                                <span className="hidden shrink-0 text-[15px] text-muted sm:inline">
                                   {[staffName(task.assigned_to), task.due_date && `due ${task.due_date === today ? "today" : new Date(task.due_date + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}`, formatTime(task.due_time)]
                                     .filter(Boolean)
-                                    .join(" · ")}
+                                    .join(", ")}
                                 </span>
-                                <span className="shrink-0 rounded-full bg-primary-soft px-2 text-[11px] font-semibold text-primary">
+                                <span className="shrink-0 rounded-full bg-primary-soft px-2 text-[13px] font-semibold text-primary">
                                   {done ? "Done" : "Task"}
                                 </span>
                               </Link>
@@ -433,7 +433,7 @@ export default async function ChannelPage({
                                     type="submit"
                                     title={names.join(", ")}
                                     aria-pressed={mine}
-                                    className={`inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs transition-colors ${
+                                    className={`inline-flex h-9 items-center gap-1 rounded-full border px-3 text-[15px] transition-colors ${
                                       mine
                                         ? "border-primary/40 bg-primary-soft font-semibold text-primary"
                                         : "border-border bg-surface text-muted hover:border-primary/40"
@@ -453,13 +453,13 @@ export default async function ChannelPage({
                               <Link
                                 href={`/chat/${channel.name}?thread=${message.id}`}
                                 scroll={false}
-                                className="mt-1 inline-flex items-center gap-2 rounded-lg px-1 py-0.5 text-xs font-semibold text-primary hover:bg-primary-soft"
+                                className="mt-1 inline-flex items-center gap-2 rounded-lg px-1 py-0.5 text-[15px] font-semibold text-primary hover:bg-primary-soft"
                               >
                                 <span className="flex -space-x-1">
                                   {voices.map((v) => (
                                     <span
                                       key={v}
-                                      className="flex h-5 w-5 items-center justify-center rounded border border-surface text-[8px] font-bold text-white"
+                                      className="flex h-5 w-5 items-center justify-center rounded border border-surface text-[9px] font-bold text-white"
                                       style={{ background: colourFor(v) }}
                                     >
                                       {initials(v)}
@@ -480,7 +480,7 @@ export default async function ChannelPage({
                               <button
                                 type="submit"
                                 aria-label={`React ${emoji}`}
-                                className="flex h-7 w-8 items-center justify-center text-sm hover:bg-surface-muted"
+                                className="flex h-7 w-8 items-center justify-center text-base hover:bg-surface-muted"
                               >
                                 {emoji}
                               </button>
@@ -510,7 +510,7 @@ export default async function ChannelPage({
                               href={`/chat/${channel.name}?task=${message.id}`}
                               scroll={false}
                               aria-label="Make a task from this message"
-                              className="flex h-7 items-center gap-1.5 border-l border-border px-2.5 text-xs font-semibold text-primary hover:bg-primary-soft [@media(hover:none)]:border-0 [@media(hover:none)]:px-1.5 [@media(hover:none)]:text-muted"
+                              className="flex h-7 items-center gap-1.5 border-l border-border px-2.5 text-[15px] font-semibold text-primary hover:bg-primary-soft [@media(hover:none)]:border-0 [@media(hover:none)]:px-1.5 [@media(hover:none)]:text-muted"
                             >
                               <ListChecks size={13} />
                               <span className="[@media(hover:none)]:sr-only">Make task</span>
@@ -527,7 +527,7 @@ export default async function ChannelPage({
           <div id="chat-end" />
         </div>
 
-        <div className="sticky bottom-24 z-10 px-4 pb-3 pt-1 md:bottom-0 md:px-6 md:pb-5">
+        <div className="sticky bottom-24 z-10 bg-background px-4 pb-1 pt-2 after:absolute after:inset-x-0 after:top-full after:h-24 after:bg-background md:bottom-0 md:px-6 md:pb-5 md:after:hidden">
           <Composer
             action={postMessage.bind(null, channel.id)}
             placeholder={isDirect ? `Message ${label}` : `Message #${channel.name}`}
@@ -542,7 +542,7 @@ export default async function ChannelPage({
           <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
             <div>
               <h2 className="font-display text-lg font-semibold text-foreground">Thread</h2>
-              <p className="text-xs text-muted">{isDirect ? label : `#${channel.name}`}</p>
+              <p className="text-[15px] text-muted">{isDirect ? label : `#${channel.name}`}</p>
             </div>
             <Link href={`/chat/${channel.name}`} scroll={false} aria-label="Close thread" className="rounded-lg p-1 text-muted hover:bg-surface-muted">
               <X size={18} />
@@ -552,24 +552,24 @@ export default async function ChannelPage({
             {[openThread, ...(repliesTo.get(openThread.id) ?? [])].map((m, i) => (
               <div key={m.id} className={`flex gap-3 py-2 ${i === 0 ? "border-b border-border pb-3" : ""}`}>
                 <span
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[13px] font-bold text-white"
                   style={{ background: colourFor(m.author_name ?? "") }}
                 >
                   {initials(m.author_name ?? "?")}
                 </span>
                 <div className="min-w-0">
-                  <p className="text-sm">
+                  <p className="text-base">
                     <span className="font-bold text-foreground">{m.author_name}</span>
-                    <span className="ml-2 text-xs text-muted">{clock(m.created_at)}</span>
+                    <span className="ml-2 text-[15px] text-muted">{clock(m.created_at)}</span>
                   </p>
-                  <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-foreground">
+                  <p className="whitespace-pre-wrap break-words text-[17px] leading-relaxed text-foreground">
                     {withMentions(m.body, mentionable)}
                   </p>
                 </div>
               </div>
             ))}
             {(repliesTo.get(openThread.id)?.length ?? 0) === 0 && (
-              <p className="py-3 text-sm text-muted">No replies yet. Answer here to keep the channel tidy.</p>
+              <p className="py-3 text-base text-muted">No replies yet. Answer here to keep the channel tidy.</p>
             )}
           </div>
           <div className="border-t border-border p-3">
@@ -586,7 +586,7 @@ export default async function ChannelPage({
               <X size={18} />
             </Link>
           </div>
-          <blockquote className="mb-4 border-l-[3px] border-border pl-3 text-sm text-muted">
+          <blockquote className="mb-4 rounded-2xl bg-surface-muted p-3 text-base text-muted">
             &ldquo;{makingTaskFrom.body}&rdquo; ({makingTaskFrom.author_name})
           </blockquote>
           <form action={createTaskFromMessage.bind(null, makingTaskFrom.id)} className="space-y-3">
@@ -632,7 +632,7 @@ export default async function ChannelPage({
                 </Select>
               </div>
             </div>
-            <p className="text-xs text-muted">The task links back to this message, and the channel gets a note saying who has it.</p>
+            <p className="text-[15px] text-muted">The task links back to this message, and the channel gets a note saying who has it.</p>
             <SubmitButton pendingText="Creating..." className="w-full">
               Create task
             </SubmitButton>

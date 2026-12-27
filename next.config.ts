@@ -21,6 +21,8 @@ const nextConfig: NextConfig = {
   // there: Turbopack's dev cache fails to reopen with them, and the image
   // optimizer serves them instead of the photos.
   experimental: {
+    // A parent handbook PDF can be up to 4 MB (lib/pdf-import.ts); the default is 1 MB.
+    serverActions: { bodySizeLimit: "4.5mb" },
     turbopackFileSystemCacheForDev: !exfat,
   },
   images: {

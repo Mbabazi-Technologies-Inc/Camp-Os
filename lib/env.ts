@@ -15,6 +15,17 @@ export function isGoogleConfigured(): boolean {
   return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 }
 
+// Camps can forward email in once there's an inbound domain, the mail provider's
+// password, and server access to the database.
+export function isInboundConfigured(): boolean {
+  return Boolean(
+    process.env.INBOUND_DOMAIN &&
+      process.env.INBOUND_SECRET &&
+      process.env.SUPABASE_SERVICE_ROLE_KEY &&
+      isSupabaseConfigured()
+  );
+}
+
 // Billing is on only when Stripe is fully set up. Without it (demo mode, CI,
 // a fresh deploy) the billing page says so and nothing is gated.
 export function isStripeConfigured(): boolean {

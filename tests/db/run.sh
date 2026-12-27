@@ -30,6 +30,8 @@ export PGOPTIONS="-c client_min_messages=warning"
 PSQL=(psql -h "$SOCK" -U postgres -d postgres -v ON_ERROR_STOP=1 -q)
 "${PSQL[@]}" -f tests/db/supabase-shim.sql
 "${PSQL[@]}" -f supabase/schema.sql
+# Every update is applied by running the whole file again, so that has to work.
+"${PSQL[@]}" -f supabase/schema.sql
 
 status=0
 for t in tests/db/*.test.sql; do

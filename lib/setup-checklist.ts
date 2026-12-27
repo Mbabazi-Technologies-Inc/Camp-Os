@@ -98,7 +98,7 @@ export function buildSetupChecklist(input: SetupInput): SetupChecklist {
     {
       id: "first_email",
       label: "Paste your first email",
-      hint: "You get a reply to check. Nothing needs connecting.",
+      hint: "You get a reply to check. Later, Settings can bring new emails in for you.",
       href: "/email-assistant/new",
       done: input.draftCount > 0,
       optional: false,

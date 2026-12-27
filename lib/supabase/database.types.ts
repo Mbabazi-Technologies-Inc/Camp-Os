@@ -34,7 +34,10 @@ export type EmailCategory =
 
 export type EmailUrgency = "low" | "medium" | "high" | "urgent";
 export type EmailDraftStatus = "pending" | "approved" | "dismissed";
-export type EmailSource = "manual" | "gmail";
+export type EmailSource = "manual" | "gmail" | "forward";
+export type GoogleService = "gmail" | "calendar";
+export type SensitiveKindName = "medical" | "payment" | "incident";
+export type DraftProblem = "limit" | "failed" | "paused";
 export type SubscriptionStatus = "trialing" | "active" | "past_due" | "canceled";
 
 export interface Database {
@@ -51,6 +54,14 @@ export interface Database {
           stripe_customer_id: string | null;
           stripe_subscription_id: string | null;
           registration_portal_url: string | null;
+          /** The part of the camp's forwarding address before the "@". */
+          inbound_address: string | null;
+          forwarding_confirm_url: string | null;
+          last_forwarded_at: string | null;
+          health_contact: string | null;
+          dietary_contact: string | null;
+          billing_contact: string | null;
+          sensitive_retention_days: number | null;
         };
         Insert: Partial<Database["public"]["Tables"]["camps"]["Row"]> & {
           owner_id: string;
@@ -342,6 +353,16 @@ export interface Database {
           /** The booking made from this email, if one was. */
           retreat_group_id: string | null;
           status: EmailDraftStatus;
+          inbound_message_id: string | null;
+          /** The private details that kept this email away from the AI; null for ordinary emails. */
+          sensitive_kinds: SensitiveKindName[] | null;
+          body_removed_at: string | null;
+          draft_problem: DraftProblem | null;
+          resolved_at: string | null;
+          approved_at: string | null;
+          approved_by: string | null;
+          approved_by_name: string | null;
+          edited_before_approval: boolean | null;
           created_at: string;
           updated_at: string;
         };
@@ -356,9 +377,6 @@ export interface Database {
         Row: {
           camp_id: string;
           email: string;
-          access_token: string;
-          refresh_token: string;
-          expires_at: string;
           connected_by: string | null;
           last_synced_at: string | null;
           created_at: string;
@@ -367,9 +385,6 @@ export interface Database {
         Insert: Partial<Database["public"]["Tables"]["gmail_accounts"]["Row"]> & {
           camp_id: string;
           email: string;
-          access_token: string;
-          refresh_token: string;
-          expires_at: string;
         };
         Update: Partial<Database["public"]["Tables"]["gmail_accounts"]["Row"]>;
         Relationships: [];
@@ -379,9 +394,6 @@ export interface Database {
           camp_id: string;
           email: string;
           calendar_id: string;
-          access_token: string;
-          refresh_token: string;
-          expires_at: string;
           connected_by: string | null;
           last_synced_at: string | null;
           created_at: string;
@@ -390,11 +402,27 @@ export interface Database {
         Insert: Partial<Database["public"]["Tables"]["calendar_accounts"]["Row"]> & {
           camp_id: string;
           email: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["calendar_accounts"]["Row"]>;
+        Relationships: [];
+      };
+      google_tokens: {
+        Row: {
+          camp_id: string;
+          service: GoogleService;
           access_token: string;
           refresh_token: string;
           expires_at: string;
+          updated_at: string;
         };
-        Update: Partial<Database["public"]["Tables"]["calendar_accounts"]["Row"]>;
+        Insert: Omit<Database["public"]["Tables"]["google_tokens"]["Row"], "updated_at"> & { updated_at?: string };
+        Update: Partial<Database["public"]["Tables"]["google_tokens"]["Row"]>;
+        Relationships: [];
+      };
+      ai_usage: {
+        Row: { camp_id: string; day: string; drafts: number };
+        Insert: { camp_id: string; day?: string; drafts?: number };
+        Update: Partial<Database["public"]["Tables"]["ai_usage"]["Row"]>;
         Relationships: [];
       };
     };
@@ -404,6 +432,8 @@ export interface Database {
         Args: Record<string, never>;
         Returns: string;
       };
+      claim_ai_draft: { Args: { p_camp: string; p_daily: number; p_monthly: number }; Returns: boolean };
+      remove_old_sensitive_text: { Args: { p_camp?: string | null }; Returns: number };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
