@@ -1291,6 +1291,67 @@ revoke all on function public.can_read_inbox(), public.set_inbox_access(uuid, bo
 grant execute on function public.can_read_inbox(), public.set_inbox_access(uuid, boolean) to authenticated;
 
 -- ---------------------------------------------------------------------------
+-- push_subscriptions: the phones and computers people turned notifications on
+-- from. The address and keys let a server send to that device, so nobody signed
+-- in can read them, not even their own: they are saved through a function, and
+-- only the server looks them up.
+-- ---------------------------------------------------------------------------
+create table if not exists public.push_subscriptions (
+  endpoint text primary key,
+  camp_id uuid not null references public.camps (id) on delete cascade,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  p256dh text not null check (length(p256dh) <= 200),
+  auth text not null check (length(auth) <= 200),
+  created_at timestamptz not null default now(),
+  -- Only the browsers' own delivery services, so the server can't be sent elsewhere.
+  constraint push_subscriptions_endpoint_check check (length(endpoint) <= 1000 and endpoint ~
+    '^https://(fcm\.googleapis\.com|([a-z0-9-]+\.)+push\.apple\.com|([a-z0-9-]+\.)*push\.services\.mozilla\.com|([a-z0-9-]+\.)+notify\.windows\.com)/')
+);
+create index if not exists push_subscriptions_user_idx on public.push_subscriptions (user_id);
+create index if not exists push_subscriptions_camp_idx on public.push_subscriptions (camp_id);
+alter table public.push_subscriptions enable row level security;
+revoke all on public.push_subscriptions from anon, authenticated;
+
+-- A device belongs to whoever is signed in on it now. Keeps the ten newest.
+create or replace function public.save_push_subscription(p_endpoint text, p_p256dh text, p_auth text)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare camp uuid := public.user_camp_id();
+begin
+  if camp is null then return false; end if;
+  insert into public.push_subscriptions (endpoint, camp_id, user_id, p256dh, auth)
+  values (p_endpoint, camp, auth.uid(), p_p256dh, p_auth)
+  on conflict (endpoint) do update
+    set camp_id = excluded.camp_id, user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth;
+  delete from public.push_subscriptions where user_id = auth.uid() and endpoint in (
+    select endpoint from public.push_subscriptions where user_id = auth.uid() and endpoint <> p_endpoint
+    order by created_at desc offset 9);
+  return true;
+end;
+$$;
+
+-- The devices to send to: only people who still belong to the camp and whose
+-- access hasn't ended and, for the inbox, only those who can open it.
+create or replace function public.push_targets(p_camp uuid, p_people uuid[], p_inbox boolean)
+returns table (user_id uuid, endpoint text, p256dh text, auth text)
+language sql security definer set search_path = public stable as $$
+  select d.user_id, d.endpoint, d.p256dh, d.auth
+  from public.push_subscriptions d
+  join public.profiles p on p.id = d.user_id and p.camp_id = d.camp_id
+  where d.camp_id = p_camp
+    and (p_people is null or d.user_id = any (p_people))
+    and (not p_inbox or p.role = 'director' or p.inbox_access)
+    and (p.role = 'director' or not exists (
+      select 1 from public.staff s
+      where s.profile_id = p.id and s.camp_id = p.camp_id
+        and s.access_ends < (now() at time zone 'America/Toronto')::date));
+$$;
+
+revoke all on function public.save_push_subscription(text, text, text) from public, anon;
+grant execute on function public.save_push_subscription(text, text, text) to authenticated;
+revoke all on function public.push_targets(uuid, uuid[], boolean) from public, anon, authenticated;
+grant execute on function public.push_targets(uuid, uuid[], boolean) to service_role;
+
+-- ---------------------------------------------------------------------------
 -- TRUNCATE ignores row level security, so nobody signed in may hold it, on
 -- these tables or on any added later.
 -- ---------------------------------------------------------------------------

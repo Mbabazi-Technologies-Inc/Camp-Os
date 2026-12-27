@@ -38,3 +38,37 @@ self.addEventListener("fetch", (event) => {
     fetch(event.request).catch(() => new Response(OFFLINE_PAGE, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } }))
   );
 });
+
+// A notification from our server, with the app open or closed (see lib/push.ts).
+self.addEventListener("push", (event) => {
+  let notice = {};
+  try {
+    notice = event.data.json();
+  } catch {
+    // Safari takes the permission away if nothing is shown, so show something.
+  }
+  event.waitUntil(
+    self.registration.showNotification(notice.title || "Something new is waiting", {
+      body: notice.body || "Tap to open the app.",
+      tag: notice.tag,
+      renotify: Boolean(notice.tag),
+      icon: "/icons/icon-192.png",
+      data: { href: notice.href },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  // Only ever a page of this app.
+  const url = new URL((event.notification.data && event.notification.data.href) || "/dashboard", self.location.origin);
+  if (url.origin !== self.location.origin) return;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (windows) => {
+      const open = windows.find((w) => new URL(w.url).origin === self.location.origin);
+      if (!open) return self.clients.openWindow(url.href);
+      await open.focus();
+      return open.navigate(url.href).catch(() => self.clients.openWindow(url.href));
+    })
+  );
+});

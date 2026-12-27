@@ -2,12 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { requireWritableCamp } from "@/lib/auth";
 import { field } from "@/lib/form";
 import { withSaved } from "@/lib/saved";
 import { channelSlug, directChannelName, loginIdFor, markChannelRead, postSystemMessage } from "@/lib/chat";
 import { getMyStaff } from "@/lib/routines";
 import { todayISODate } from "@/lib/dates";
+import { notifyMessage, notifyTask } from "@/lib/push";
 import type { TaskPriority } from "@/lib/supabase/database.types";
 
 function refreshChat() {
@@ -41,6 +43,9 @@ async function post(channelId: string, parentId: string | null, formData: FormDa
     kind: announce ? "announcement" : "user",
   });
   if (error) redirect(withSaved("/chat", "That message couldn't be posted"));
+  after(() =>
+    notifyMessage({ campId, channelId, authorId: userId, authorName: fullName ?? userEmail ?? "Someone", body, announcement: announce })
+  );
   await markChannelRead(supabase, channelId, userId);
   refreshChat();
 }
@@ -80,6 +85,7 @@ export async function createTaskFromMessage(messageId: string, formData: FormDat
     .select()
     .single();
   if (!task) return;
+  if (assignedTo) after(() => notifyTask(campId, [assignedTo], { id: userId, name: fullName }));
 
   await supabase.from("messages").update({ task_id: task.id }).eq("id", messageId);
 

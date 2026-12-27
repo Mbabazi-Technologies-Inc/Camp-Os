@@ -129,6 +129,54 @@ do $$ begin
 end $$;
 commit;
 
+-- Notifications: people save only their own device, nobody signed in can read
+-- the list, and each notice goes only to people who still have access.
+begin;
+set local role authenticated;
+select public._as('cccccccc-0000-0000-0000-000000000002');
+do $$ begin
+  if not public.save_push_subscription('https://fcm.googleapis.com/fcm/send/sam', 'k', 'a') then raise exception 'device not saved'; end if;
+  begin
+    perform public.save_push_subscription('https://evil.example/fcm.googleapis.com/', 'k', 'a');
+    raise exception 'an address outside the delivery services was saved';
+  exception when check_violation then null; end;
+  perform public._refused('reading devices', 'select * from public.push_subscriptions');
+  perform public._refused('deleting devices directly', 'delete from public.push_subscriptions');
+  perform public._refused('looking up who to notify', 'select * from public.push_targets(null, null, false)');
+end $$;
+select public._as('cccccccc-0000-0000-0000-000000000003');
+select public.save_push_subscription('https://web.push.apple.com/toni', 'k', 'a');
+select public._as('dddddddd-0000-0000-0000-000000000001');
+select public.save_push_subscription('https://fcm.googleapis.com/fcm/send/dir-d', 'k', 'a');
+commit;
+do $$
+declare c uuid := (select c from public._cd); sam uuid := 'cccccccc-0000-0000-0000-000000000002';
+begin
+  if (select count(*) from public.push_targets(c, null, false)) <> 2 then raise exception 'camp C should reach its own two devices'; end if;
+  if (select count(*) from public.push_targets(c, array[sam, 'dddddddd-0000-0000-0000-000000000001'::uuid], false)) <> 1 then
+    raise exception 'a notice reached the wrong people or another camp';
+  end if;
+  update public.profiles set inbox_access = false where id = 'cccccccc-0000-0000-0000-000000000003';
+  if (select array_agg(user_id) from public.push_targets(c, null, true)) <> array[sam] then
+    raise exception 'an inbox notice reached someone who cannot open the inbox';
+  end if;
+  update public.profiles set inbox_access = true where id = 'cccccccc-0000-0000-0000-000000000003';
+  update public.staff set access_ends = current_date - 5 where first_name = 'Sam';
+  if exists (select 1 from public.push_targets(c, array[sam], false)) then raise exception 'someone whose access ended was notified'; end if;
+  update public.staff set access_ends = current_date + 30 where first_name = 'Sam';
+end $$;
+-- A shared device belongs to whoever is signed in on it now.
+begin;
+set local role authenticated;
+select public._as('cccccccc-0000-0000-0000-000000000003');
+select public.save_push_subscription('https://fcm.googleapis.com/fcm/send/sam', 'k', 'a');
+commit;
+do $$ begin
+  if exists (select 1 from public.push_subscriptions where user_id = 'cccccccc-0000-0000-0000-000000000002') then
+    raise exception 'a shared device still notifies the person who left it';
+  end if;
+end $$;
+
 -- Another camp's director can't remove camp C's people or see its staff.
 begin;
 set local role authenticated;

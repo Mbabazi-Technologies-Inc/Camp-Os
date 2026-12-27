@@ -2,8 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { requireWritableCamp } from "@/lib/auth";
 import { field, fields } from "@/lib/form";
+import { notifyTask } from "@/lib/push";
 import { withSaved } from "@/lib/saved";
 import { todayISODate } from "@/lib/dates";
 import { checklistFrom, generateRoutineTasks, routineTargets, weekdayOf } from "@/lib/routines";
@@ -31,7 +33,7 @@ const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
  * on the days it runs, starting with today's.
  */
 export async function sendTask(formData: FormData) {
-  const { supabase, campId, userId } = await requireDirector();
+  const { supabase, campId, userId, fullName } = await requireDirector();
 
   const title = field(formData, "title").trim();
   const sendTo = field(formData, "send_to");
@@ -64,7 +66,7 @@ export async function sendTask(formData: FormData) {
     if (targets.length === 0) {
       redirect(withSaved(TEAM_PATH, "Nobody to send that to yet"));
     }
-    await supabase.from("tasks").insert(
+    const { error } = await supabase.from("tasks").insert(
       targets.map((member) => ({
         camp_id: campId,
         created_by: userId,
@@ -77,6 +79,7 @@ export async function sendTask(formData: FormData) {
         checklist: checklistFrom(steps),
       }))
     );
+    if (!error) after(() => notifyTask(campId, targets.map((member) => member.id), { id: userId, name: fullName }));
     revalidateTeam();
     redirect(withSaved(TEAM_PATH, `Sent to ${people(targets.length)}`));
   }

@@ -40,6 +40,7 @@ export default function PrivacyPage() {
           <li>OpenAI writes the replies.</li>
           <li>Postmark receives email, if the camp forwards it to us.</li>
           <li>Google, if the camp connects Gmail or Google Calendar.</li>
+          <li>Apple, Google, Microsoft or Mozilla pass on notifications, if someone turns them on. These never include email or message text.</li>
           <li>Stripe takes payment. We never see or store card numbers.</li>
         </ul>
         <p>Apart from the database, these companies may handle information outside Canada, including in the United States.</p>

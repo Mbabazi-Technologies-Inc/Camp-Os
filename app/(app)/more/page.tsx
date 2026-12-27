@@ -5,6 +5,7 @@ import { requireCamp } from "@/lib/auth";
 import { signOut } from "@/app/login/actions";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
+import { NotificationToggle } from "@/components/chat/ChatNotifier";
 
 export const metadata: Metadata = { title: "More" };
 
@@ -41,6 +42,7 @@ export default async function MorePage() {
           ))}
         </ul>
       </Card>
+      <NotificationToggle className="mt-4 flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-surface px-5 text-center font-semibold" />
       <form action={signOut} className="mt-4">
         <button
           type="submit"

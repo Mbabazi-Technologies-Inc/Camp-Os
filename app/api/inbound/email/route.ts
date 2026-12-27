@@ -1,8 +1,9 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, after, type NextRequest } from "next/server";
 import { billingState } from "@/lib/billing";
 import { isInboundConfigured, isStripeConfigured } from "@/lib/env";
 import { prepareReply, unwrittenFields } from "@/lib/email-intake";
 import { handleInbound, type InboundEmail, type InboundStore } from "@/lib/inbound";
+import { notifyUrgentEmail } from "@/lib/push";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
@@ -54,6 +55,7 @@ function inboundStore(): InboundStore {
     },
     async writeReply(camp, id, email) {
       const fields = await prepareReply(admin, camp.id, incoming(email));
+      if (fields.urgency === "urgent") after(() => notifyUrgentEmail(camp.id));
       // Only if nobody has started on it meanwhile.
       await admin
         .from("email_drafts")

@@ -7,6 +7,7 @@ import type { Metadata } from "next";
 import { brand } from "@/lib/brand";
 import { MIN_PASSWORD } from "@/lib/password";
 import { CompanyCredit } from "@/components/CompanyCredit";
+import { ForgetDevice } from "@/components/ForgetDevice";
 
 export async function generateMetadata({
   searchParams,
@@ -29,6 +30,7 @@ export default async function LoginPage({
 
   return (
     <main className="flex min-h-screen flex-1 flex-col lg:flex-row">
+      <ForgetDevice />
       <section className="flex flex-col justify-between gap-10 bg-primary px-6 py-8 text-white lg:w-[56%] lg:px-16 lg:py-12">
         <p className="text-xl font-bold tracking-[-0.02em]">{brand.name}</p>
         <div>

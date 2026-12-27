@@ -85,6 +85,12 @@ export interface Database {
         Update: Partial<Database["public"]["Tables"]["profiles"]["Row"]>;
         Relationships: [];
       };
+      push_subscriptions: {
+        Row: { endpoint: string; camp_id: string; user_id: string; p256dh: string; auth: string; created_at: string };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       camp_invites: {
         Row: {
           id: string;
@@ -433,6 +439,11 @@ export interface Database {
       user_camp_id: {
         Args: Record<string, never>;
         Returns: string;
+      };
+      save_push_subscription: { Args: { p_endpoint: string; p_p256dh: string; p_auth: string }; Returns: boolean };
+      push_targets: {
+        Args: { p_camp: string; p_people: string[] | null; p_inbox: boolean };
+        Returns: { user_id: string; endpoint: string; p256dh: string; auth: string }[];
       };
       set_inbox_access: { Args: { p_user: string; p_allowed: boolean }; Returns: boolean };
       remove_member: { Args: { p_user: string }; Returns: boolean };

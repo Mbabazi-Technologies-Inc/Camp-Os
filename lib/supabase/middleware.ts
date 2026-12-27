@@ -12,7 +12,7 @@ const PUBLIC_PATHS = [
   "/terms",
   "/api/stripe/webhook",
   "/api/inbound/email",
-  "/api/cron/daily",
+  "/api/cron/",
 ];
 
 function redirectTo(request: NextRequest, pathname: string, search?: string) {

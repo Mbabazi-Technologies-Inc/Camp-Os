@@ -6,17 +6,57 @@ import { Bell, BellOff, BellRing } from "lucide-react";
 
 type Item = { id: string; title: string; body: string; href: string; at: string };
 
+/** Fired when someone allows notifications, so the device is connected straight away. */
+const ALLOWED = "notifications-allowed";
+
+/** Asks the browser for this device's address and saves it. True once the server can reach it. */
+async function connectDevice(pushKey: string): Promise<boolean> {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || Notification.permission !== "granted") return false;
+  const { pushManager } = await navigator.serviceWorker.ready;
+  const wanted = Uint8Array.from(atob(pushKey.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  let subscription = await pushManager.getSubscription();
+  const current = subscription?.options.applicationServerKey;
+  if (subscription && current && String(new Uint8Array(current)) !== String(wanted)) {
+    await subscription.unsubscribe();
+    subscription = null;
+  }
+  subscription ??= await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: wanted });
+  const res = await fetch("/api/push", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(subscription),
+  });
+  return res.ok;
+}
+
 /**
  * Checks for new chat activity every 15 seconds on any page. Puts the unread
  * count in the browser tab, refreshes the sidebar when something arrives,
  * and (once allowed) shows a notification for @mentions and direct messages
- * while you're looking at something else.
+ * while you're looking at something else. When the server can reach this device
+ * itself (`pushKey`), it does that instead, even with the app closed.
  */
-export function ChatNotifier({ initialUnread }: { initialUnread: number }) {
+export function ChatNotifier({ initialUnread, pushKey }: { initialUnread: number; pushKey: string | null }) {
   const router = useRouter();
   const since = useRef(new Date().toISOString());
   const unread = useRef(initialUnread);
   const shown = useRef(new Set<string>());
+  const pushed = useRef(false);
+
+  useEffect(() => {
+    if (!pushKey) return;
+    const start = () =>
+      connectDevice(pushKey)
+        .then((connected) => {
+          pushed.current = connected;
+        })
+        .catch(() => {
+          // The checks below still work while the app is open.
+        });
+    start();
+    window.addEventListener(ALLOWED, start);
+    return () => window.removeEventListener(ALLOWED, start);
+  }, [pushKey]);
 
   useEffect(() => {
     // Keep "(3) " in front of whatever title the current page sets.
@@ -47,7 +87,7 @@ export function ChatNotifier({ initialUnread }: { initialUnread: number }) {
           if (shown.current.has(item.id)) continue;
           shown.current.add(item.id);
           const away = document.hidden || !window.location.pathname.startsWith(item.href.split("?")[0]);
-          if (away && "Notification" in window && Notification.permission === "granted") {
+          if (away && !pushed.current && "Notification" in window && Notification.permission === "granted") {
             const note = new Notification(item.title, { body: item.body, tag: item.id, icon: "/icons/icon-192.png" });
             note.onclick = () => {
               window.focus();
@@ -71,21 +111,24 @@ export function ChatNotifier({ initialUnread }: { initialUnread: number }) {
   return null;
 }
 
-/** Lets someone turn on notifications for @mentions and direct messages. */
+/** Lets someone turn on notifications. An iPhone only allows them once the app is on the home screen. */
 export function NotificationToggle({ className = "" }: { className?: string }) {
-  const [permission, setPermission] = useState<NotificationPermission | "unsupported" | null>(null);
+  const [permission, setPermission] = useState<NotificationPermission | "unsupported" | "iphone" | null>(null);
 
   useEffect(() => {
     // Read after mount: the server can't know the browser's setting.
-    const value = "Notification" in window ? Notification.permission : "unsupported";
+    const value = "Notification" in window ? Notification.permission : /iPhone|iPad/.test(navigator.userAgent) ? "iphone" : "unsupported";
     const id = requestAnimationFrame(() => setPermission(value));
     return () => cancelAnimationFrame(id);
   }, []);
 
   if (permission === null || permission === "unsupported") return null;
+  if (permission === "iphone") {
+    return <span className={className}>For notifications, tap Share, then Add to Home Screen, and open it from there.</span>;
+  }
   if (permission === "granted") {
     return (
-      <span className={className} title="You'll be notified about @mentions and direct messages">
+      <span className={className} title="You'll be notified about messages to you, new tasks and urgent emails">
         <BellRing size={14} /> Notifications on
       </span>
     );
@@ -98,7 +141,12 @@ export function NotificationToggle({ className = "" }: { className?: string }) {
     );
   }
   return (
-    <button type="button" className={className} onClick={() => Notification.requestPermission().then(setPermission)}>
+    <button type="button" className={className} onClick={() =>
+        Notification.requestPermission().then((answer) => {
+          setPermission(answer);
+          if (answer === "granted") window.dispatchEvent(new Event(ALLOWED));
+        })
+      }>
       <Bell size={14} /> Turn on notifications
     </button>
   );

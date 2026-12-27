@@ -67,11 +67,13 @@ flowchart LR
 
 Notes on the diagram:
 
-- There is no background worker or cron job: everything runs inside a request. Gmail sync is
-  a button (`syncGmailInbox`), routines are generated when pages load (`lib/routines.ts`)
-  **(inference from the code layout; no scheduler exists in the repo)**.
-- The only code that uses the Supabase service-role key is the Stripe webhook
-  (`app/api/stripe/webhook/route.ts` → `lib/supabase/admin.ts`).
+- Two scheduled jobs (`vercel.json`, both need `CRON_SECRET`): `/api/cron/daily` creates the day's
+  routine tasks for every camp and clears old private email text; `/api/cron/morning` tells people
+  how many tasks they have. Routine tasks are also created when pages load, as a fallback. Gmail sync
+  is a button (`syncGmailInbox`).
+- Notifications (`lib/push.ts`) go out after a message, task or urgent forwarded email is saved. They
+  never contain message text or email details. `push_targets()` in the database decides who may get one.
+- The Supabase service-role key is used only on the server, through `lib/supabase/admin.ts`.
 - The Expo shell in `mobile/` is a WebView of the same web app, not a separate client.
 
 ## Code map

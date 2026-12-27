@@ -7,6 +7,7 @@ import { TopBar } from "@/components/nav/TopBar";
 import { DemoBanner } from "@/components/DemoBanner";
 import { ReadOnlyBanner } from "@/components/ReadOnlyBanner";
 import { getCampBilling } from "@/lib/auth";
+import { isPushConfigured } from "@/lib/env";
 import { todayISODate } from "@/lib/dates";
 import { Suspense } from "react";
 import { SavedToast } from "@/components/ui/SavedToast";
@@ -136,7 +137,7 @@ export default async function AppLayout({
       </div>
       <BottomNav badges={badges} readsInbox={readsInbox} />
       <QuickSwitcher destinations={destinations} />
-      <ChatNotifier initialUnread={badges["/chat"]} />
+      <ChatNotifier initialUnread={badges["/chat"]} pushKey={isPushConfigured() ? process.env.VAPID_PUBLIC_KEY! : null} />
       <Suspense fallback={null}>
         <SavedToast />
       </Suspense>
