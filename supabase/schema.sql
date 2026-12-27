@@ -890,8 +890,35 @@ alter table public.camps add constraint camps_contacts_check check (
 alter table public.camps drop constraint if exists camps_sensitive_retention_check;
 alter table public.camps add constraint camps_sensitive_retention_check
   check (sensitive_retention_days is null or sensitive_retention_days between 1 and 365);
-grant update (health_contact, dietary_contact, billing_contact, sensitive_retention_days, forwarding_confirm_url)
+grant update (health_contact, dietary_contact, billing_contact, sensitive_retention_days)
   on public.camps to authenticated;
+-- Every director is shown this link, so only the server may set or clear it.
+-- (An earlier version of this file allowed directors to.)
+revoke update (forwarding_confirm_url) on public.camps from authenticated;
+
+-- An email marked private stays marked: staff may add to the marks (rewriting a
+-- reply checks the email again) but not remove them, or its text would never be
+-- cleared. Directors and the server may.
+create or replace function public.keep_private_marks()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if auth.uid() is null or public.is_camp_director() then return new; end if;
+  if tg_op = 'INSERT' then
+    new.body_removed_at := null;
+    return new;
+  end if;
+  new.body_removed_at := old.body_removed_at;
+  if old.sensitive_kinds is not null and not coalesce(new.sensitive_kinds @> old.sensitive_kinds, false) then
+    new.sensitive_kinds := (
+      select array_agg(distinct kind)
+      from unnest(old.sensitive_kinds || coalesce(new.sensitive_kinds, '{}')) as kind);
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists email_drafts_keep_private_marks on public.email_drafts;
+create trigger email_drafts_keep_private_marks before insert or update on public.email_drafts
+  for each row execute procedure public.keep_private_marks();
 
 -- Removes the text of sensitive emails once they're dealt with and the camp's
 -- chosen number of days has passed. The row stays, so counts and the approval
