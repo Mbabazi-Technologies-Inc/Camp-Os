@@ -466,7 +466,7 @@ export function ensureDemoStaffLogin(
   }
   return {
     id: userId,
-    email: String(member.email ?? `${String(member.first_name).toLowerCase()}@millstream.camp`),
+    email: String(member.email ?? `${String(member.first_name).toLowerCase()}@samplepines.example`),
     user_metadata: { full_name: fullName },
   };
 }

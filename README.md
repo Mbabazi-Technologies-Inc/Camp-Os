@@ -53,7 +53,7 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) and press **Explore the demo**. The app
-runs on sample Mill Stream data (campers, staff, tasks, knowledge base, emails awaiting
+runs on sample data for a made-up camp, Sample Pines (campers, staff, tasks, knowledge base, emails awaiting
 review) held in memory, and a built-in stand-in writes the draft replies in place of
 OpenAI. Everything is editable; it resets when the server restarts. A banner says so on
 every screen, and `/setup` shows what to connect when you want to keep real records.

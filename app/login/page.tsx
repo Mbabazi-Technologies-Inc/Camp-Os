@@ -95,8 +95,8 @@ export default async function LoginPage({
                 Demo mode
               </p>
               <p className="text-sm text-muted mt-1">
-                No database is connected yet, so the app is running on sample camp
-                data. Sign in with anything - or just press the button - to look around.
+                Look around with a made-up camp. No sign-up needed, and nothing is
+                ever emailed. Please don&apos;t enter real family details.
               </p>
               <form action={signIn} className="mt-3">
                 <Button type="submit" className="w-full">

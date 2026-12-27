@@ -9,56 +9,102 @@ const CATEGORY_HINTS: { category: EmailCategory; words: string[] }[] = [
   { category: "pickup", words: ["pickup", "pick up", "pick-up", "drop off", "dropoff", "collect", "early"] },
   { category: "medical", words: ["medication", "medicine", "allergy", "allergies", "epipen", "inhaler", "nurse", "sick", "ill", "injury", "fever"] },
   { category: "behavior", words: ["behaviour", "behavior", "homesick", "bully", "fight", "upset", "crying", "discipline"] },
-  { category: "billing", words: ["invoice", "payment", "refund", "deposit", "fee", "charge", "receipt", "cost", "price"] },
+  { category: "billing", words: ["invoice", "payment", "refund", "deposit", "fee", "charge", "receipt", "cost", "price", "balance", "instalment", "installment", "discount"] },
   { category: "logistics", words: ["bus", "packing", "pack", "what to bring", "schedule", "transport", "trip", "overnight", "laundry"] },
 ];
 
 const URGENT_WORDS = ["urgent", "emergency", "asap", "immediately", "right away", "hospital"];
 const SOON_WORDS = ["today", "tonight", "tomorrow", "this morning", "this afternoon"];
 
+// Whole words only: "ill" must not match "will", nor "fee" match "feel".
+function hasWord(lower: string, phrase: string): boolean {
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^a-z])${escaped}(s|es)?($|[^a-z])`).test(lower);
+}
+
 function categorize(text: string): EmailCategory {
   const lower = text.toLowerCase();
   for (const { category, words } of CATEGORY_HINTS) {
-    if (words.some((word) => lower.includes(word))) return category;
+    if (words.some((word) => hasWord(lower, word))) return category;
   }
   return "general";
 }
 
 function gradeUrgency(text: string, category: EmailCategory): EmailUrgency {
   const lower = text.toLowerCase();
-  if (URGENT_WORDS.some((w) => lower.includes(w))) return "urgent";
+  if (URGENT_WORDS.some((w) => hasWord(lower, w))) return "urgent";
   if (category === "medical") return "high";
-  if (SOON_WORDS.some((w) => lower.includes(w))) return "high";
+  if (SOON_WORDS.some((w) => hasWord(lower, w))) return "high";
   if (category === "pickup" || category === "billing") return "medium";
   return "low";
 }
 
+/** What the sender wants, in their own words: their first question if they ask one. */
 function firstSentence(text: string): string {
-  const cleaned = text.replace(/\s+/g, " ").trim();
-  const body = cleaned.replace(/^(hi|hello|hey|good morning|good afternoon|dear)[^.!?]*[.,!?]\s*/i, "");
-  const sentence = body.split(/(?<=[.!?])\s/)[0] ?? body;
+  const body = text
+    .trim()
+    .replace(/^(hi|hello|hey|good morning|good afternoon|dear)\b[^.,!?\n]*[.,!?\n]\s*/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const sentences = body.split(/(?<=[.!?])\s/);
+  const found = sentences.find((s) => s.endsWith("?")) ?? sentences[0] ?? body;
+  const sentence = found.charAt(0).toUpperCase() + found.slice(1);
   return sentence.length > 150 ? `${sentence.slice(0, 147)}...` : sentence;
 }
 
-/** Knowledge base entries whose wording overlaps the email. */
+// Different ways families ask about the same thing. An email and a knowledge
+// base entry that share a topic match even when they share no words.
+const TOPICS: Record<string, string[]> = {
+  arrival: ["sign in", "check in", "arrive", "arrival", "drop off", "dropoff"],
+  pickup: ["pickup", "pick up", "pick her up", "pick him up", "pick them up", "sign out", "check out"],
+  early: ["early", "earlier", "appointment"],
+  packing: ["pack", "packing", "what to bring", "should bring", "bring to camp"],
+  medication: ["medication", "medicine", "med", "epipen", "inhaler", "prescription", "allergy", "allergies"],
+  refund: ["refund", "cancel", "cancellation"],
+  payment: ["balance", "instalment", "installment", "payment", "pay", "deposit"],
+  sibling: ["sibling", "brother", "sister"],
+  devices: ["phone", "phones and electronics", "electronics", "tablet", "ipad", "smart watch"],
+  cabin: ["cabin request", "friend request", "same cabin", "share a cabin", "bunk", "with her friend", "with his friend", "with their friend"],
+  registration: ["registration open", "register", "sign up", "signup"],
+  rental: ["rental", "rent", "book the lodge", "group booking", "retreat", "our group", "youth group"],
+};
+
+function topicsIn(text: string): Set<string> {
+  const lower = text.toLowerCase().replace(/[-\u2010-\u2015]/g, " ");
+  const found = new Set<string>();
+  for (const [topic, phrases] of Object.entries(TOPICS)) {
+    if (phrases.some((phrase) => hasWord(lower, phrase))) found.add(topic);
+  }
+  return found;
+}
+
+/**
+ * Knowledge base entries that answer the email, best first. An entry counts
+ * only when its title is about something the email asks. Sharing ordinary words
+ * is not enough: a wrong answer is worse than "let me confirm".
+ */
 function relevantEntries(text: string, knowledgeBase: KnowledgeSnippet[]): KnowledgeSnippet[] {
   const lower = text.toLowerCase();
-  const words = new Set(
-    lower
-      .replace(/[^a-z\s]/g, " ")
-      .split(/\s+/)
-      .filter((w) => w.length > 4)
-  );
+  const asked = topicsIn(text);
+  const words = [...new Set(lower.replace(/[^a-z\s]/g, " ").split(/\s+/).filter((w) => w.length > 4))];
 
-  return knowledgeBase
+  const scored = knowledgeBase
     .map((entry) => {
-      const haystack = `${entry.title} ${entry.content}`.toLowerCase();
-      let score = 0;
-      for (const word of words) if (haystack.includes(word)) score++;
-      return { entry, score };
+      const topics = [...topicsIn(entry.title.replace(/registration opens/i, "registration open"))];
+      const shared = topics.filter((topic) => asked.has(topic)).length;
+      const title = entry.title.toLowerCase();
+      const content = entry.content.toLowerCase();
+      const titleWords = words.filter((w) => hasWord(title, w)).length;
+      const contentWords = words.filter((w) => hasWord(content, w)).length;
+      const onTopic = shared > 0 || titleWords >= 2;
+      return { entry, score: onTopic ? shared * 5 + titleWords * 2 + contentWords : 0 };
     })
-    .filter(({ score }) => score >= 2)
-    .sort((a, b) => b.score - a.score)
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  const best = scored[0]?.score ?? 0;
+  return scored
+    .filter(({ score }) => score >= best * 0.6)
     .slice(0, 2)
     .map(({ entry }) => entry);
 }
