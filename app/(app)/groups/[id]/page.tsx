@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalendarDays, ClipboardList, Mail, MessagesSquare, Moon, Phone, Plus, Sparkles, Trees, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { updateRetreatGroup, deleteRetreatGroup, addGroupTask, addPrepList } from "../actions";
+import { updateRetreatGroup, deleteRetreatGroup, addGroupTask, addPrepList, confirmGroup } from "../actions";
 import { TaskItem } from "@/components/tasks/TaskItem";
 import { Input, Select } from "@/components/ui/Field";
 import { staffActiveOn } from "@/lib/routines";
@@ -50,6 +50,11 @@ export default async function RetreatGroupPage({
     supabase.from("tasks").select("*").eq("retreat_group_id", group.id).order("due_date", { ascending: true }),
     supabase.from("staff").select("*").order("first_name", { ascending: true }),
   ]);
+  const { data: sourceEmail } = await supabase
+    .from("email_drafts")
+    .select("id")
+    .eq("retreat_group_id", group.id)
+    .maybeSingle();
   const { data: recent } = channel
     ? await supabase
         .from("messages")
@@ -112,7 +117,7 @@ export default async function RetreatGroupPage({
 
   return (
     <div>
-      <BackLink href="/groups" label="All retreat groups" />
+      <BackLink href="/groups" label="All groups" />
       <ProfileHeader
         title={group.name}
         badge={<Trees size={24} />}
@@ -132,7 +137,7 @@ export default async function RetreatGroupPage({
             {channel && (
               <Link
                 href={`/chat/${channel.name}`}
-                className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover"
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-5 font-semibold text-white hover:bg-primary-hover"
               >
                 <MessagesSquare size={16} /> Group chat
               </Link>
@@ -147,14 +152,37 @@ export default async function RetreatGroupPage({
         }
       />
 
+      {(group.status === "inquiry" || group.status === "tentative") && !departed && (
+        <section className="mb-6 flex flex-col gap-5 rounded-3xl bg-surface p-5 md:flex-row md:items-center md:justify-between md:p-8">
+          <div className="max-w-xl">
+            <h2 className="text-xl font-bold tracking-[-0.02em]">Have they said yes?</h2>
+            <p className="mt-1">
+              {group.arrival_date
+                ? "Confirm it and the usual jobs are added for the office, kitchen and maintenance, timed around their dates."
+                : "Add their arrival date below first. The jobs for their stay are timed from it."}
+            </p>
+            {sourceEmail && (
+              <p className="mt-2">
+                <Link href={`/email-assistant/${sourceEmail.id}`} className="font-semibold underline underline-offset-4">See their email</Link>
+              </p>
+            )}
+          </div>
+          {group.arrival_date && (
+            <form action={confirmGroup.bind(null, group.id)} className="shrink-0">
+              <SubmitButton pendingText="Confirming..." variant="main" size="lg" className="w-full">Confirm and plan the stay</SubmitButton>
+            </form>
+          )}
+        </section>
+      )}
+
       {/* Where the booking is */}
       {stage >= 0 && (
-        <ol className="mb-6 grid grid-cols-5 gap-1.5 rounded-2xl border border-border bg-surface p-2 shadow-card" aria-label="Booking progress">
+        <ol className="mb-6 grid grid-cols-5 gap-1.5 rounded-3xl bg-surface p-2" aria-label="Booking progress">
           {stages.map((label, i) => (
             <li
               key={label}
               aria-current={i === stage ? "step" : undefined}
-              className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-center text-[11px] font-semibold sm:flex-row sm:justify-center sm:gap-2 sm:text-xs ${
+              className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-center text-xs font-semibold sm:flex-row sm:justify-center sm:gap-2 sm:text-[15px] ${
                 i === stage ? "bg-forest text-white" : i < stage ? "text-forest" : "text-muted"
               }`}
             >
@@ -175,18 +203,18 @@ export default async function RetreatGroupPage({
         aside={
           <>
             <SectionCard title="The stay">
-              <ul className="space-y-3 text-sm">
+              <ul className="space-y-3">
                 <li className="flex items-start gap-2.5">
                   <CalendarDays size={16} className="mt-0.5 shrink-0 text-forest" />
                   <span>
-                    <span className="block text-xs text-muted">Arrives</span>
+                    <span className="block text-[15px] text-muted">Arrives</span>
                     <span className="font-medium text-foreground">{longDate(group.arrival_date)}</span>
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <CalendarDays size={16} className="mt-0.5 shrink-0 text-forest" />
                   <span>
-                    <span className="block text-xs text-muted">Leaves</span>
+                    <span className="block text-[15px] text-muted">Leaves</span>
                     <span className="font-medium text-foreground">{longDate(group.departure_date)}</span>
                   </span>
                 </li>
@@ -239,6 +267,8 @@ export default async function RetreatGroupPage({
                 <TaskItem key={task.id} task={task} assignee={nameOf(task.assigned_to)} />
               ))}
             </div>
+          ) : group.status === "inquiry" || group.status === "tentative" ? (
+            <p className="text-muted">The usual jobs are added when you confirm the booking.</p>
           ) : (
             <form action={addPrepList.bind(null, group.id)} className="rounded-2xl border border-dashed border-forest/40 bg-forest-soft/50 p-4 text-center">
               <ClipboardList size={22} className="mx-auto mb-2 text-forest" />
@@ -251,7 +281,7 @@ export default async function RetreatGroupPage({
               </SubmitButton>
             </form>
           )}
-          <form action={addGroupTask.bind(null, group.id)} className="mt-3 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 border-t border-border pt-3">
+          <form action={addGroupTask.bind(null, group.id)} className="mt-3 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 border-t border-border pt-4">
             <Input name="title" required placeholder="Add a prep task…" aria-label="Prep task" className="col-span-3" />
             <Select name="assigned_to" defaultValue="" aria-label="For">
               <option value="">For: office</option>

@@ -5,13 +5,13 @@ import { setStatus } from "@/app/(app)/chat/actions";
 const PRESETS = ["🏕️ On site", "🌙 Off today", "📅 In a meeting", "🚐 Driving", "🛶 At the waterfront", "🔧 Fixing something"];
 
 /**
- * The status menu under your name in the sidebar: one tap to tell the team
+ * The status menu under your name in the top menu: one tap to tell the team
  * where you are today. It clears itself tomorrow.
  */
 export function StatusPicker({ status }: { status: { emoji: string; text: string } | null }) {
   return (
     <details className="group/status relative">
-      <summary className="flex cursor-pointer list-none items-center gap-1.5 truncate text-[11px] text-[#a9bfc4] hover:text-white [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 truncate rounded-xl px-3 font-medium hover:bg-surface-muted [&::-webkit-details-marker]:hidden">
         {status ? (
           <>
             <span>{status.emoji}</span>
@@ -21,12 +21,12 @@ export function StatusPicker({ status }: { status: { emoji: string; text: string
           <span>Set a status</span>
         )}
       </summary>
-      <div className="absolute bottom-7 left-0 z-20 w-60 rounded-xl border border-border bg-surface p-2 text-foreground shadow-dock">
+      <div className="rounded-2xl bg-surface-muted p-2 text-foreground">
         <p className="px-2 pb-1.5 pt-1 text-xs font-semibold text-muted">Today I&apos;m…</p>
         {PRESETS.map((preset) => (
           <form key={preset} action={setStatus}>
             <input type="hidden" name="preset" value={preset} />
-            <button type="submit" className="w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-surface-muted">
+            <button type="submit" className="w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-surface">
               {preset}
             </button>
           </form>

@@ -1,11 +1,14 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
 import { DEMO_COOKIE, DEMO_VIEW_AS_COOKIE } from "@/lib/demo/client";
+import { resetDemoData } from "@/lib/demo/store";
 import { field } from "@/lib/form";
+import { withSaved } from "@/lib/saved";
 
 // Without a database the app runs on sample data; this cookie stands in for
 // a session so the login screen is still part of the walkthrough.
@@ -116,4 +119,13 @@ export async function setDemoViewAs(formData: FormData) {
     cookieStore.delete(DEMO_VIEW_AS_COOKIE);
   }
   redirect(staffId ? "/tasks" : "/tasks/team");
+}
+
+/** Demo only: puts the made-up camp back to how it started, ready for the next demo. */
+export async function restartDemo() {
+  if (isSupabaseConfigured()) return;
+  resetDemoData();
+  (await cookies()).delete(DEMO_VIEW_AS_COOKIE);
+  revalidatePath("/", "layout");
+  redirect(withSaved("/dashboard", "The demo is back to the start"));
 }

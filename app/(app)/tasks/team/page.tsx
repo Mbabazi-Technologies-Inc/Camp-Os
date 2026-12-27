@@ -275,7 +275,7 @@ export default async function TeamTasksPage({ searchParams }: { searchParams: Pr
 
           <section>
             <h2 className="mb-2 flex items-center gap-2 font-semibold text-foreground">
-              <CalendarClock size={17} className="text-accent" /> All routines
+              <CalendarClock size={17} className="text-warning" /> All routines
             </h2>
             <Card>
               {routines.length === 0 ? (

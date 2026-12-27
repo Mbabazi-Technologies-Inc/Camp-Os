@@ -1,20 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Mail as MailIcon } from "lucide-react";
 import { requireCamp } from "@/lib/auth";
 import { syncGmailInbox } from "./actions";
 import { formatRelativeTime } from "@/lib/dates";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
-import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { LinkButton } from "@/components/ui/Button";
 import { SubmitButton } from "@/components/ui/SubmitButton";
-import { initials } from "@/lib/initials";
-import { EMAIL_URGENCY_LABELS, EMAIL_URGENCY_STYLES } from "@/lib/labels";
-import { Plus, Check, X, RefreshCw, Mail } from "lucide-react";
+import { SectionHeading } from "@/components/ui/SectionHeading";
+import { EmailRow } from "@/components/email/EmailRow";
 
-export const metadata: Metadata = { title: "Email" };
+export const metadata: Metadata = { title: "Inbox" };
 
 export const dynamic = "force-dynamic";
 
@@ -27,12 +24,7 @@ export default async function EmailAssistantPage({
   const { supabase, campId } = await requireCamp();
 
   const [{ data: pending }, { data: history }, { data: gmailAccount }] = await Promise.all([
-    supabase
-      .from("email_drafts")
-      .select("*")
-      .eq("camp_id", campId)
-      .eq("status", "pending")
-      .order("created_at", { ascending: false }),
+    supabase.from("email_drafts").select("*").eq("camp_id", campId).eq("status", "pending").order("created_at", { ascending: false }),
     supabase
       .from("email_drafts")
       .select("*")
@@ -40,163 +32,65 @@ export default async function EmailAssistantPage({
       .neq("status", "pending")
       .order("updated_at", { ascending: false })
       .limit(20),
-    supabase
-      .from("gmail_accounts")
-      .select("email, last_synced_at")
-      .eq("camp_id", campId)
-      .maybeSingle(),
+    supabase.from("gmail_accounts").select("email, last_synced_at").eq("camp_id", campId).maybeSingle(),
   ]);
+  const waiting = pending ?? [];
 
   return (
     <div>
-      <PageHeader icon={MailIcon} eyebrow="Email assistant"
-        title="Email assistant"
-        description="AI triage and draft replies. Nothing ever sends without your approval."
+      <PageHeader
+        title="Inbox"
+        description="Every reply waits here for your OK. Nothing is ever sent for you."
         action={
-          <LinkButton href="/email-assistant/new" size="sm">
-            <Plus size={16} /> New
-          </LinkButton>
+          <div className="flex flex-wrap gap-2.5 max-md:[&_a]:px-5 max-md:[&_a]:text-base">
+            {waiting.length > 0 && (
+              <LinkButton href={`/email-assistant/${waiting[0].id}`} variant="main" size="lg">Start checking</LinkButton>
+            )}
+            <LinkButton href="/email-assistant/new" variant={waiting.length ? "secondary" : "main"} size="lg">Paste an email</LinkButton>
+          </div>
         }
       />
 
-      {notice && (
-        <p className="mb-4 rounded-lg bg-primary-soft text-primary text-sm px-3 py-2">{notice}</p>
-      )}
-      {error && (
-        <p className="mb-4 rounded-lg bg-danger-soft text-danger text-sm px-3 py-2">{error}</p>
+      {notice && <p role="status" className="mb-5 rounded-2xl bg-surface px-4 py-3 font-medium">{notice}</p>}
+      {error && <p role="alert" className="mb-5 rounded-2xl bg-danger-soft px-4 py-3 font-medium text-danger">{error}</p>}
+
+      <Card className="mb-10 px-5 py-5 md:px-8 md:py-6">
+        <SectionHeading title="Waiting for a reply" count={waiting.length} />
+        {waiting.length > 0 ? (
+          <div className="divide-y divide-border">
+            {waiting.map((draft) => <EmailRow key={draft.id} draft={draft} />)}
+          </div>
+        ) : (
+          <EmptyState title="All caught up" description="Nobody is waiting for a reply." />
+        )}
+      </Card>
+
+      {history && history.length > 0 && (
+        <section className="mb-10 px-1 md:px-8">
+          <SectionHeading title="Done" />
+          <div className="divide-y divide-border">
+            {history.map((draft) => <EmailRow key={draft.id} draft={draft} />)}
+          </div>
+        </section>
       )}
 
       {gmailAccount ? (
-        <Card className="p-4 mb-6 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-foreground flex items-center gap-1.5">
-              <Mail size={15} className="text-primary" /> {gmailAccount.email}
-            </p>
-            <p className="text-xs text-muted mt-0.5">
-              {gmailAccount.last_synced_at
-                ? `Last synced ${formatRelativeTime(gmailAccount.last_synced_at)}`
-                : "Never synced"}
-            </p>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-1 md:px-8">
+          <p>
+            <span className="font-bold">{gmailAccount.email}</span>{" "}
+            <span className="text-muted">
+              {gmailAccount.last_synced_at ? `checked ${formatRelativeTime(gmailAccount.last_synced_at)}` : "not checked yet"}
+            </span>
+          </p>
           <form action={syncGmailInbox}>
-            <SubmitButton pendingText="Syncing..." variant="secondary">
-              <RefreshCw size={15} /> Sync inbox
-            </SubmitButton>
+            <SubmitButton pendingText="Checking..." variant="secondary">Check for new emails</SubmitButton>
           </form>
-        </Card>
+        </div>
       ) : (
-        <p className="mb-6 text-sm text-muted">
-          Tip: connect Gmail in{" "}
-          <Link href="/settings" className="text-primary font-medium hover:underline">
-            Settings
-          </Link>{" "}
-          to pull your inbox in automatically - no more copy and paste.
+        <p className="px-1 text-muted md:px-8">
+          Tired of pasting?{" "}
+          <Link href="/settings" className="font-semibold text-foreground underline underline-offset-4">Connect Gmail in Settings</Link>.
         </p>
-      )}
-
-      <section className="mb-8">
-        <h2 className="font-semibold text-foreground mb-2 flex items-center gap-2">
-          Awaiting your review
-          {pending && pending.length > 0 && (
-            <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-white">{pending.length}</span>
-          )}
-        </h2>
-        <Card className="px-3 overflow-hidden">
-          {pending && pending.length > 0 ? (
-            <div className="divide-y divide-border">
-              {pending.map((draft) => (
-                <Link
-                  key={draft.id}
-                  href={`/email-assistant/${draft.id}`}
-                  className="group relative flex items-center gap-3 py-3 px-1"
-                >
-                  {(draft.urgency === "urgent" || draft.urgency === "high") && (
-                    <span
-                      className={`absolute -left-3 inset-y-2 w-1 rounded-r-full ${draft.urgency === "urgent" ? "bg-danger" : "bg-accent"}`}
-                      aria-hidden
-                    />
-                  )}
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-semibold text-primary">
-                    {initials(draft.sender_name || draft.sender_email || "?")}
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-foreground truncate group-hover:text-primary transition-colors">
-                      {draft.sender_name || draft.sender_email || "Unknown sender"}
-                      {draft.source === "gmail" && (
-                        <span className="ml-2 text-[10px] font-semibold uppercase tracking-wide text-muted">
-                          Gmail
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-sm text-muted truncate">
-                      {draft.ai_summary || draft.subject || draft.original_email.slice(0, 80)}
-                    </p>
-                  </div>
-                  <div className="flex flex-col items-end gap-1 shrink-0">
-                    {draft.urgency && (
-                      <Badge className={EMAIL_URGENCY_STYLES[draft.urgency]}>
-                        {EMAIL_URGENCY_LABELS[draft.urgency]}
-                      </Badge>
-                    )}
-                    <span className="text-xs text-muted">
-                      {formatRelativeTime(draft.created_at)}
-                    </span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <div className="py-6">
-              <EmptyState
-                title="Inbox zero"
-                description="No drafts waiting for your review."
-                action={
-                  <LinkButton href="/email-assistant/new" variant="secondary" size="sm">
-                    <Plus size={16} /> Paste an email
-                  </LinkButton>
-                }
-              />
-            </div>
-          )}
-        </Card>
-      </section>
-
-      {history && history.length > 0 && (
-        <section>
-          <h2 className="font-semibold text-foreground mb-2">History</h2>
-          <Card className="px-3">
-            <div className="divide-y divide-border">
-              {history.map((draft) => (
-                <Link
-                  key={draft.id}
-                  href={`/email-assistant/${draft.id}`}
-                  className="flex items-center gap-3 py-3 px-1"
-                >
-                  <div
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
-                      draft.status === "approved"
-                        ? "bg-primary-soft text-primary"
-                        : "bg-surface-muted text-muted"
-                    }`}
-                  >
-                    {draft.status === "approved" ? <Check size={14} /> : <X size={14} />}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-foreground truncate">
-                      {draft.sender_name || draft.sender_email || "Unknown sender"}
-                    </p>
-                    <p className="text-sm text-muted truncate">
-                      {draft.ai_summary || draft.subject || draft.original_email.slice(0, 80)}
-                    </p>
-                  </div>
-                  <span className="text-xs text-muted shrink-0">
-                    {formatRelativeTime(draft.updated_at)}
-                  </span>
-                </Link>
-              ))}
-            </div>
-          </Card>
-        </section>
       )}
     </div>
   );

@@ -5,12 +5,14 @@ import { redirect } from "next/navigation";
 import { requireWritableCamp } from "@/lib/auth";
 import { field } from "@/lib/form";
 import { withSaved } from "@/lib/saved";
-import type { RetreatGroupStatus } from "@/lib/supabase/database.types";
+import type { Database, RetreatGroupStatus } from "@/lib/supabase/database.types";
 import { postToGroupChannel } from "@/lib/chat";
 import { removeRetreatGroupFromCalendar, syncRetreatGroupToCalendar } from "@/lib/retreat-calendar";
-import { campISODate, formatDateRange, todayISODate } from "@/lib/dates";
+import { formatDateRange, todayISODate } from "@/lib/dates";
 import { routineTargets } from "@/lib/routines";
 import type { TaskPriority } from "@/lib/supabase/database.types";
+
+type RetreatGroup = Database["public"]["Tables"]["retreat_groups"]["Row"];
 
 const STATUSES: RetreatGroupStatus[] = ["inquiry", "tentative", "confirmed", "cancelled"];
 
@@ -130,22 +132,19 @@ const addDays = (iso: string, days: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-/**
- * Adds the standard prep list for a group in one go: each job goes to
- * someone on the right team, timed around the group's dates. Jobs already
- * on the list aren't added twice.
- */
-export async function addPrepList(groupId: string) {
-  const { supabase, campId, userId } = await requireWritableCamp();
-  const [{ data: group }, { data: staff }, { data: existing }] = await Promise.all([
-    supabase.from("retreat_groups").select("*").eq("id", groupId).maybeSingle(),
-    supabase.from("staff").select("*").order("first_name", { ascending: true }),
-    supabase.from("tasks").select("title").eq("retreat_group_id", groupId),
-  ]);
-  if (!group) return;
+type Camp = Awaited<ReturnType<typeof requireWritableCamp>>;
 
+/**
+ * Adds the standard prep list for a group: each job goes to someone on the
+ * right team, timed around the group's dates. Jobs already on the list aren't
+ * added twice. Returns how many were added.
+ */
+async function insertPrepTasks({ supabase, campId, userId }: Camp, group: RetreatGroup, arrival: string) {
+  const [{ data: staff }, { data: existing }] = await Promise.all([
+    supabase.from("staff").select("*").order("first_name", { ascending: true }),
+    supabase.from("tasks").select("title").eq("retreat_group_id", group.id),
+  ]);
   const today = todayISODate();
-  const arrival = group.arrival_date ?? campISODate(7);
   const departure = group.departure_date ?? arrival;
   const have = new Set((existing ?? []).map((t) => t.title));
   // "Grace Fellowship youth retreat" -> "Grace Fellowship", to keep titles short.
@@ -160,17 +159,46 @@ export async function addPrepList(groupId: string) {
     // Someone on the right team, preferring not to hand it to whoever is adding the list.
     const onTeam = routineTargets({ target_type: "team", target_team: team, target_staff_id: null }, staff ?? [], due);
     const person = onTeam.find((m) => m.profile_id !== userId) ?? onTeam[0];
-    await supabase.from("tasks").insert({
+    const { error } = await supabase.from("tasks").insert({
       camp_id: campId,
       created_by: userId,
       title: fullTitle,
       due_date: due,
       priority,
       assigned_to: person?.id ?? null,
-      retreat_group_id: groupId,
+      retreat_group_id: group.id,
     });
-    added += 1;
+    if (!error) added += 1;
   }
+  return added;
+}
+
+/** Adds the prep list on its own, for a group that's already booked. */
+export async function addPrepList(groupId: string) {
+  const camp = await requireWritableCamp();
+  const { data: group } = await camp.supabase.from("retreat_groups").select("*").eq("id", groupId).maybeSingle();
+  if (!group) return;
+  // The jobs are timed from the arrival date, so without one there's nothing to time.
+  if (!group.arrival_date) redirect(withSaved(`/groups/${groupId}`, "Add their arrival date first"));
+  const added = await insertPrepTasks(camp, group, group.arrival_date);
   refreshGroupTasks(groupId);
   redirect(withSaved(`/groups/${groupId}`, added ? `Added ${added} prep tasks` : "The prep list is already here"));
+}
+
+/** They said yes: confirms the booking and sets up everything for their stay. */
+export async function confirmGroup(groupId: string) {
+  const camp = await requireWritableCamp();
+  const { supabase, campId, fullName } = camp;
+  const { data: group } = await supabase.from("retreat_groups").select("*").eq("id", groupId).maybeSingle();
+  if (!group) return;
+  if (!group.arrival_date) redirect(withSaved(`/groups/${groupId}`, "Add their arrival date first"));
+
+  if (group.status !== "confirmed") {
+    await supabase.from("retreat_groups").update({ status: "confirmed" }).eq("id", groupId).eq("camp_id", campId);
+    await postToGroupChannel(supabase, campId, groupId, `Booking is now confirmed${fullName ? ` by ${fullName}` : ""}.`);
+    await syncRetreatGroupToCalendar(supabase, campId, groupId);
+  }
+  const added = await insertPrepTasks(camp, group, group.arrival_date);
+  revalidateGroups();
+  redirect(withSaved(`/groups/${groupId}`, added ? `Confirmed. ${added} prep jobs added.` : "Confirmed."));
 }

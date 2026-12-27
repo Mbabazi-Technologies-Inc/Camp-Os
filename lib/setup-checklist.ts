@@ -10,7 +10,7 @@ export const MIN_KB_ENTRIES = 5;
 export const APPROVALS_NEEDED = 3;
 /** Only a new camp sees timings; for an older camp "time since sign-up" means nothing. */
 export const TIMING_WINDOW_DAYS = 14;
-/** Research's target: first draft approved in one sitting. */
+/** Research's target: first reply checked in one sitting. */
 export const TARGET_MINUTES = 30;
 
 export type SetupStepId = "name" | "answers" | "portal" | "first_email" | "approve";
@@ -80,8 +80,8 @@ export function buildSetupChecklist(input: SetupInput): SetupChecklist {
     },
     {
       id: "answers",
-      label: "Add your camp's answers",
-      hint: "Your rules, pickup times and policies. The starter pack gives you a head start.",
+      label: "Add what you tell parents",
+      hint: "Pickup, packing, refunds. Common answers give you a head start.",
       href: "/knowledge-base",
       done: kb >= MIN_KB_ENTRIES,
       optional: false,
@@ -97,16 +97,16 @@ export function buildSetupChecklist(input: SetupInput): SetupChecklist {
     },
     {
       id: "first_email",
-      label: "Paste your first parent email",
-      hint: "No inbox connection needed. You get a draft reply to review.",
+      label: "Paste your first email",
+      hint: "No inbox connection needed. You get a reply to check.",
       href: "/email-assistant/new",
       done: input.draftCount > 0,
       optional: false,
     },
     {
       id: "approve",
-      label: `Approve your first ${APPROVALS_NEEDED} drafts`,
-      hint: "Edit anything that isn't right. Nothing is sent: approved replies stay drafts.",
+      label: `Check your first ${APPROVALS_NEEDED} replies`,
+      hint: "Fix anything that isn't right, then copy it into your email. Nothing is sent for you.",
       href: "/email-assistant",
       done: approvals >= APPROVALS_NEEDED,
       optional: false,
