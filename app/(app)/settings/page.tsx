@@ -3,7 +3,7 @@ import { requireCamp } from "@/lib/auth";
 import { Settings2 as Settings2Icon } from "lucide-react";
 import { isGmailConfigured } from "@/lib/gmail";
 import { isCalendarConfigured } from "@/lib/calendar";
-import { updateCampName, inviteMember, revokeInvite, disconnectGmail, disconnectCalendar } from "./actions";
+import { updateCampName, updateRegistrationPortal, inviteMember, revokeInvite, disconnectGmail, disconnectCalendar } from "./actions";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
@@ -30,7 +30,7 @@ export default async function SettingsPage({
 
   const [{ data: camp }, { data: members }, { data: invites }, { data: gmailAccount }, { data: calendarAccount }] =
     await Promise.all([
-      supabase.from("camps").select("name").eq("id", campId).maybeSingle(),
+      supabase.from("camps").select("name, registration_portal_url").eq("id", campId).maybeSingle(),
       supabase
         .from("profiles")
         .select("id, full_name, role")
@@ -94,6 +94,28 @@ export default async function SettingsPage({
           {!isDirector && (
             <p className="text-xs text-muted mt-2">Only directors can rename the camp.</p>
           )}
+        </Card>
+        <Card className="p-4 mt-3">
+          <form action={updateRegistrationPortal} className="flex flex-col sm:flex-row gap-3 sm:items-end">
+            <div className="flex-1">
+              <Label htmlFor="registration_portal_url">Registration portal link</Label>
+              <Input
+                id="registration_portal_url"
+                name="registration_portal_url"
+                inputMode="url"
+                placeholder="https://yourcamp.campbrainregistration.com"
+                defaultValue={camp?.registration_portal_url ?? ""}
+                disabled={!isDirector}
+                maxLength={500}
+              />
+            </div>
+            {isDirector && <SubmitButton pendingText="Saving...">Save link</SubmitButton>}
+          </form>
+          <p className="text-xs text-muted mt-2">
+            Where families fill in forms, pay and manage their account (for example CampBrain). Drafts
+            about forms, payments and accounts point parents here. Leave it empty if you don&apos;t have one.
+            {!isDirector && " Only directors can change it."}
+          </p>
         </Card>
         </div>
       </section>

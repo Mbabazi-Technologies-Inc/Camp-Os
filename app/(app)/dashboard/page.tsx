@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CheckCircle2, Circle, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { requireCamp } from "@/lib/auth";
 import { canSee } from "@/lib/chat";
 import { acknowledge } from "@/app/(app)/chat/actions";
@@ -19,7 +19,10 @@ import { SectionHeading } from "@/components/ui/SectionHeading";
 import { Input, Select } from "@/components/ui/Field";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { TaskItem } from "@/components/tasks/TaskItem";
-import { brand } from "@/lib/brand";
+import { cookies } from "next/headers";
+import { SetupChecklist } from "@/components/home/SetupChecklist";
+import { buildSetupChecklist, SETUP_DISMISS_COOKIE } from "@/lib/setup-checklist";
+import { dismissSetupChecklist } from "@/app/(app)/dashboard/actions";
 
 export const metadata: Metadata = { title: "Today" };
 
@@ -47,11 +50,12 @@ export default async function DashboardPage() {
     { data: pendingEmails },
     { count: kbCount },
     { count: emailEverCount },
+    { data: approvedDrafts },
     { data: retreatGroups },
     { data: teamToday },
     { data: teamOverdue },
   ] = await Promise.all([
-    supabase.from("camps").select("name").eq("id", campId).maybeSingle(),
+    supabase.from("camps").select("name, created_at, registration_portal_url").eq("id", campId).maybeSingle(),
     supabase
       .from("tasks")
       .select("*")
@@ -75,6 +79,14 @@ export default async function DashboardPage() {
       .from("email_drafts")
       .select("id", { count: "exact", head: true })
       .eq("camp_id", campId),
+    // The first approvals, for the setup checklist and its timing.
+    supabase
+      .from("email_drafts")
+      .select("updated_at")
+      .eq("camp_id", campId)
+      .eq("status", "approved")
+      .order("updated_at", { ascending: true })
+      .limit(3),
     supabase
       .from("retreat_groups")
       .select("*")
@@ -151,10 +163,28 @@ export default async function DashboardPage() {
     })
     .slice(0, 4);
 
-  const campNamed = Boolean(camp?.name && camp.name !== "My Camp");
-  const hasKnowledge = (kbCount ?? 0) > 0;
-  const processedEmail = (emailEverCount ?? 0) > 0;
-  const onboarding = !(campNamed && hasKnowledge && processedEmail);
+  // First-run setup checklist (directors only): every step ticks itself off
+  // from data, and it stays until it's hidden on this device.
+  const setup = buildSetupChecklist({
+    campName: camp?.name,
+    campCreatedAt: camp?.created_at,
+    registrationPortalUrl: camp?.registration_portal_url,
+    knowledgeCount: kbCount ?? 0,
+    draftCount: emailEverCount ?? 0,
+    approvedAt: (approvedDrafts ?? []).map((d) => d.updated_at),
+  });
+  const setupDismissed = (await cookies()).get(SETUP_DISMISS_COOKIE)?.value === campId;
+  const setupCard = isDirector && !setupDismissed && (
+    <SetupChecklist
+      checklist={setup}
+      dismiss={dismissSetupChecklist}
+      addStarterPack={addStarterPack}
+      showStarterPack={(kbCount ?? 0) === 0}
+    />
+  );
+  // Setting up comes first for a new camp. Once emails are coming in, the
+  // people waiting do, and what's left of setup moves to the bottom.
+  const setupFirst = (emailEverCount ?? 0) === 0;
 
   // What's coming up on the camp's Google Calendar (sample events in demo
   // mode). Never throws; hidden when no calendar is connected.
@@ -201,21 +231,7 @@ export default async function DashboardPage() {
         )}
       </div>
 
-      {onboarding && (
-        <Card className="mb-8 p-5 md:p-8">
-          <h2 className="text-xl font-bold tracking-[-0.02em]">Set up {brand.name}</h2>
-          <p className="mt-1">Three quick steps, and replies are written from what your camp tells parents.</p>
-          <ul className="mt-4 divide-y divide-border">
-            <SetupStep done={campNamed} href="/settings" label="Name your camp" />
-            <SetupStep done={hasKnowledge} href="/knowledge-base" label="Add what you tell parents: pickup, packing, refunds">
-              <form action={addStarterPack}>
-                <SubmitButton pendingText="Adding..." variant="secondary">Start with common answers</SubmitButton>
-              </form>
-            </SetupStep>
-            <SetupStep done={processedEmail} href="/email-assistant/new" label="Paste your first email" />
-          </ul>
-        </Card>
-      )}
+      {setupFirst && setupCard}
 
       {/* Announcements waiting for my OK come before everything else */}
       {toConfirm.length > 0 && (
@@ -336,6 +352,8 @@ export default async function DashboardPage() {
           </Card>
         )}
       </div>
+
+      {!setupFirst && setupCard && <div className="mt-10">{setupCard}</div>}
     </div>
   );
 }
@@ -344,16 +362,4 @@ const NUMBER_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven
 /** "Four", or "14" once words get long. */
 function countWord(n: number): string {
   return NUMBER_WORDS[n] ?? String(n);
-}
-
-function SetupStep({ done, href, label, children }: { done: boolean; href: string; label: string; children?: React.ReactNode }) {
-  return (
-    <li className="flex flex-wrap items-center justify-between gap-3 py-3">
-      <Link href={href} className={`flex items-center gap-3 font-semibold ${done ? "text-muted line-through" : "hover:underline"}`}>
-        {done ? <CheckCircle2 size={22} aria-label="Done" className="shrink-0 text-forest" /> : <Circle size={22} aria-hidden className="shrink-0 text-muted" />}
-        {label}
-      </Link>
-      {!done && children}
-    </li>
-  );
 }

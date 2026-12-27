@@ -6,6 +6,7 @@ import type { EmailCategory, EmailUrgency } from "@/lib/supabase/database.types"
 import { readEnquiryOffline, type GroupEnquiry } from "@/lib/enquiry";
 import { formatDateRange, todayISODate } from "@/lib/dates";
 import type { EmailAnalysis, KnowledgeSnippet } from "./email";
+import { isPortalTopic, portalSentence } from "@/lib/registration-portal";
 
 const CATEGORY_HINTS: { category: EmailCategory; words: string[] }[] = [
   { category: "pickup", words: ["pickup", "pick up", "pick-up", "drop off", "dropoff", "collect", "early"] },
@@ -157,6 +158,7 @@ export function analyzeOffline(input: {
   subject?: string | null;
   knowledgeBase: KnowledgeSnippet[];
   instructions?: string;
+  registrationPortalUrl?: string | null;
 }): EmailAnalysis {
   const text = `${input.subject ?? ""} ${input.originalEmail}`;
   const category = categorize(text);
@@ -178,6 +180,10 @@ export function analyzeOffline(input: {
   }
 
   if (enquiry) paragraphs.push(enquiryLine(enquiry));
+  // A group asking about rates or a deposit isn't a family with an account.
+  if (!enquiry && input.registrationPortalUrl && (category === "billing" || isPortalTopic(text))) {
+    paragraphs.push(portalSentence(input.registrationPortalUrl));
+  }
 
   if (input.instructions) {
     paragraphs.push(input.instructions.trim());
