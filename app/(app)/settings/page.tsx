@@ -13,6 +13,7 @@ import {
   disconnectCalendar,
   disconnectGmail,
   inviteMember,
+  removeMember,
   revokeInvite,
   updateCampName,
   updateContacts,
@@ -241,7 +242,16 @@ export default async function SettingsPage({
                   {member.full_name || "No name yet"}
                   {member.id === userId && <span className="font-normal text-muted"> (you)</span>}
                 </span>
-                <span className="text-muted">{member.role === "director" ? "Director" : "Staff"}</span>
+                <span className="flex items-center gap-3 text-muted">
+                  {member.role === "director" ? "Director" : "Staff"}
+                  {isDirector && member.role === "staff" && (
+                    <form action={removeMember.bind(null, member.id)}>
+                      <ConfirmButton size="md" confirmMessage={`Remove ${member.full_name || "this person"}? They lose access to your camp straight away.`} variant="ghost" className="text-danger">
+                        Remove
+                      </ConfirmButton>
+                    </form>
+                  )}
+                </span>
               </li>
             ))}
             {(invites ?? []).map((invite) => (
@@ -269,7 +279,7 @@ export default async function SettingsPage({
                 </div>
                 <SubmitButton pendingText="Inviting...">Invite</SubmitButton>
               </div>
-              <p className="mt-2 text-muted">Then tell them to create an account with that address. They&apos;ll join your camp as staff.</p>
+              <p className="mt-2 text-muted">Then tell them to create an account with that address. They&apos;ll join your camp as staff. Add them under Staff with the same email, so tasks and messages reach them.</p>
             </form>
           )}
         </SectionCard>

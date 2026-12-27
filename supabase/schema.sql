@@ -1027,6 +1027,222 @@ grant execute on function public.claim_ai_draft(uuid, int, int) to service_role;
 grant execute on function public.remove_old_sensitive_text(uuid) to service_role;
 
 -- ---------------------------------------------------------------------------
+-- Staff access. A staff record is joined to the sign-in with the same email, so
+-- tasks, messages, the under-18 rule and the end date reach the right person.
+-- When someone's access has ended, or a director removes them, the database
+-- itself stops showing them the camp.
+-- ---------------------------------------------------------------------------
+drop index if exists public.staff_profile_id_idx;
+create unique index if not exists staff_one_login_idx on public.staff (profile_id) where profile_id is not null;
+
+create or replace function public.user_camp_id()
+returns uuid language sql security definer set search_path = public stable as $$
+  select p.camp_id from public.profiles p
+  where p.id = auth.uid()
+    and (p.role = 'director' or not exists (
+      select 1 from public.staff s
+      where s.profile_id = p.id and s.camp_id = p.camp_id
+        and s.access_ends < (now() at time zone 'America/Toronto')::date));
+$$;
+
+create or replace function public.link_staff_login()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.profile_id is not null and not exists (
+    select 1 from public.profiles where id = new.profile_id and camp_id = new.camp_id) then
+    new.profile_id := null;
+  end if;
+  if new.profile_id is null and new.email is not null then
+    select p.id into new.profile_id
+    from auth.users u join public.profiles p on p.id = u.id
+    where lower(u.email) = lower(trim(new.email)) and p.camp_id = new.camp_id
+      and not exists (select 1 from public.staff s where s.profile_id = p.id and s.id <> new.id)
+    limit 1;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists staff_link_login on public.staff;
+create trigger staff_link_login before insert or update on public.staff
+  for each row execute procedure public.link_staff_login();
+
+-- The other way round: the record was there first, then the person signed up.
+create or replace function public.link_profile_to_staff()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.camp_id is not null then
+    update public.staff set updated_at = now()
+    where profile_id is null and camp_id = new.camp_id
+      and lower(trim(email)) = (select lower(email) from auth.users where id = new.id);
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists profiles_link_staff on public.profiles;
+create trigger profiles_link_staff after insert or update of camp_id on public.profiles
+  for each row execute procedure public.link_profile_to_staff();
+
+-- Records made before this existed.
+update public.staff set updated_at = updated_at where profile_id is null and email is not null;
+
+-- Only directors add, change or delete staff records. Everyone else may set
+-- only their own status for the day.
+drop policy if exists "Members manage their camp staff" on public.staff;
+drop policy if exists "Members read their camp staff" on public.staff;
+create policy "Members read their camp staff" on public.staff
+  for select using (camp_id = public.user_camp_id());
+drop policy if exists "Directors manage their camp staff" on public.staff;
+create policy "Directors manage their camp staff" on public.staff
+  for all using (camp_id = public.user_camp_id() and public.is_camp_director())
+  with check (camp_id = public.user_camp_id() and public.is_camp_director());
+drop policy if exists "People set their own status" on public.staff;
+create policy "People set their own status" on public.staff
+  for update using (camp_id = public.user_camp_id() and profile_id = auth.uid())
+  with check (camp_id = public.user_camp_id() and profile_id = auth.uid());
+
+create or replace function public.keep_staff_record()
+returns trigger language plpgsql set search_path = public as $$
+declare own text[] := array['status_emoji', 'status_text', 'status_date', 'updated_at'];
+begin
+  -- Only for a signed-in person changing it directly, not the linking above.
+  if current_user = 'authenticated' and not public.is_camp_director()
+     and to_jsonb(new) - own <> to_jsonb(old) - own then
+    raise exception 'Only directors can change staff records' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists staff_keep_record on public.staff;
+create trigger staff_keep_record before update on public.staff
+  for each row execute procedure public.keep_staff_record();
+
+-- A director takes away someone's access. Their login stays, but it no longer
+-- belongs to the camp. Returns false when there was nobody to remove.
+create or replace function public.remove_member(p_user uuid)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare camp uuid := public.user_camp_id();
+begin
+  if camp is null or not public.is_camp_director() then
+    raise exception 'Only directors can remove people' using errcode = '42501';
+  end if;
+  update public.profiles set camp_id = null where id = p_user and camp_id = camp and role = 'staff';
+  if not found then return false; end if;
+  update public.staff set profile_id = null where profile_id = p_user and camp_id = camp;
+  delete from public.camp_invites
+  where camp_id = camp and lower(email) = (select lower(email) from auth.users where id = p_user);
+  return true;
+end;
+$$;
+
+-- Deleting a staff record ends that person's access too. Otherwise removing
+-- someone whose access had ended would quietly let them back in.
+create or replace function public.end_access_with_record()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  update public.profiles set camp_id = null
+  where id = old.profile_id and camp_id = old.camp_id and role = 'staff';
+  if found then
+    delete from public.camp_invites
+    where camp_id = old.camp_id and lower(email) = (select lower(email) from auth.users where id = old.profile_id);
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists staff_end_access on public.staff;
+create trigger staff_end_access after delete on public.staff
+  for each row execute procedure public.end_access_with_record();
+
+-- Inviting someone who already has a login but no camp lets them straight in.
+create or replace function public.join_existing_login()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare person uuid;
+begin
+  select p.id into person from auth.users u join public.profiles p on p.id = u.id
+  where lower(u.email) = lower(new.email) and p.camp_id is null limit 1;
+  if person is not null then
+    update public.profiles set camp_id = new.camp_id, role = new.role where id = person;
+    update public.camp_invites set accepted_at = now() where id = new.id;
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists camp_invites_join_existing on public.camp_invites;
+create trigger camp_invites_join_existing after insert on public.camp_invites
+  for each row execute procedure public.join_existing_login();
+
+-- ---------------------------------------------------------------------------
+-- Chat safeguarding, enforced here and not only in the app: chats can't be
+-- deleted, nobody opens a private chat with someone under 18, only directors
+-- open channels or post announcements, and names on messages are the real ones.
+-- ---------------------------------------------------------------------------
+create or replace function public.can_message_directly(p_members uuid[])
+returns boolean language sql security definer set search_path = public stable as $$
+  select auth.uid() = any (p_members)
+    and cardinality(p_members) = 2 and p_members[1] <> p_members[2]
+    and (select count(*) from public.profiles where id = any (p_members) and camp_id = public.user_camp_id()) = 2
+    and not exists (select 1 from public.staff where profile_id = any (p_members) and under_18);
+$$;
+
+drop policy if exists "Members use their camp channels" on public.channels;
+drop policy if exists "Members see their camp channels" on public.channels;
+create policy "Members see their camp channels" on public.channels
+  for select using (camp_id = public.user_camp_id() and (kind <> 'direct' or auth.uid() = any (members)));
+drop policy if exists "Members open allowed channels" on public.channels;
+create policy "Members open allowed channels" on public.channels
+  for insert with check (
+    camp_id = public.user_camp_id()
+    and case kind
+      when 'direct' then public.can_message_directly(members)
+      when 'retreat_group' then exists (
+        select 1 from public.retreat_groups g where g.id = retreat_group_id and g.camp_id = channels.camp_id)
+      else public.is_camp_director()
+    end);
+drop policy if exists "Members pin and archive" on public.channels;
+create policy "Members pin and archive" on public.channels
+  for update using (camp_id = public.user_camp_id() and (kind <> 'direct' or auth.uid() = any (members)))
+  with check (camp_id = public.user_camp_id());
+revoke update, delete on public.channels from anon, authenticated;
+grant update (archived, pinned_message_id) on public.channels to authenticated;
+
+drop policy if exists "Members post in their camp" on public.messages;
+create policy "Members post in their camp" on public.messages
+  for insert with check (
+    camp_id = public.user_camp_id()
+    and case when author_id is null then kind = 'system'
+             else author_id = auth.uid() and (kind = 'user' or (kind = 'announcement' and public.is_camp_director())) end
+    and exists (
+      select 1 from public.channels c
+      where c.id = channel_id and c.camp_id = messages.camp_id
+        and (c.kind <> 'direct' or cardinality(c.members) = 1 or public.can_message_directly(c.members))));
+
+create or replace function public.stamp_message_author()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then return new; end if;
+  if new.author_id is null then
+    new.author_name := 'Camp office';
+  elsif new.author_id = auth.uid() then
+    new.author_name := coalesce(
+      (select nullif(trim(full_name), '') from public.profiles where id = auth.uid()),
+      (select email from auth.users where id = auth.uid()), 'Staff');
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists messages_stamp_author on public.messages;
+create trigger messages_stamp_author before insert on public.messages
+  for each row execute procedure public.stamp_message_author();
+
+-- Nobody calls these directly. Triggers still run them.
+alter function public.set_updated_at() set search_path = public;
+revoke all on function public.handle_new_user(), public.forget_google_tokens(), public.record_email_decision(),
+  public.link_staff_login(), public.link_profile_to_staff(), public.join_existing_login(),
+  public.end_access_with_record(), public.stamp_message_author()
+  from public, anon, authenticated;
+revoke all on function public.remove_member(uuid), public.can_message_directly(uuid[]) from public, anon;
+grant execute on function public.remove_member(uuid), public.can_message_directly(uuid[]) to authenticated;
+
+-- ---------------------------------------------------------------------------
 -- TRUNCATE ignores row level security, so nobody signed in may hold it, on
 -- these tables or on any added later.
 -- ---------------------------------------------------------------------------

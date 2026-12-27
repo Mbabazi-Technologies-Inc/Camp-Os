@@ -432,6 +432,7 @@ export interface Database {
         Args: Record<string, never>;
         Returns: string;
       };
+      remove_member: { Args: { p_user: string }; Returns: boolean };
       claim_ai_draft: { Args: { p_camp: string; p_daily: number; p_monthly: number }; Returns: boolean };
       remove_old_sensitive_text: { Args: { p_camp?: string | null }; Returns: number };
     };

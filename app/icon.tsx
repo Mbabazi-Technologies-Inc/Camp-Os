@@ -1,9 +1,9 @@
 import { brandIcon } from "@/lib/brand-icon";
 
-export const size = { width: 32, height: 32 };
+export const size = { width: 96, height: 96 };
 export const contentType = "image/png";
 
-// Favicon, generated from lib/brand.ts.
+// Browser tab icon, large enough to stay sharp on any screen.
 export default function Icon() {
-  return brandIcon(32);
+  return brandIcon(96);
 }

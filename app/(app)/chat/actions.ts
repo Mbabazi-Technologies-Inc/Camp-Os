@@ -31,7 +31,7 @@ async function post(channelId: string, parentId: string | null, formData: FormDa
   // Only the director posts announcements, and never as a thread reply.
   const announce = role === "director" && !parentId && field(formData, "announce") === "on";
 
-  await supabase.from("messages").insert({
+  const { error } = await supabase.from("messages").insert({
     camp_id: campId,
     channel_id: channelId,
     author_id: userId,
@@ -40,6 +40,7 @@ async function post(channelId: string, parentId: string | null, formData: FormDa
     parent_id: parentId,
     kind: announce ? "announcement" : "user",
   });
+  if (error) redirect(withSaved("/chat", "That message couldn't be posted"));
   await markChannelRead(supabase, channelId, userId);
   refreshChat();
 }

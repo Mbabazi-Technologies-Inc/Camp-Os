@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { createClient } from "@/lib/supabase/server";
+import { requireCamp } from "@/lib/auth";
 import { createStaff } from "../actions";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { AddPanel } from "@/components/ui/AddPanel";
@@ -22,7 +22,7 @@ export default async function StaffPage({
   searchParams: Promise<{ q?: string }>;
 }) {
   const { q } = await searchParams;
-  const supabase = await createClient();
+  const { supabase, role } = await requireCamp();
 
   let query = supabase.from("staff").select("*").order("last_name", { ascending: true });
   if (q?.trim()) {
@@ -42,14 +42,16 @@ export default async function StaffPage({
     <div>
       <PageHeader title="Staff" description="Your team, and who tasks go to." />
 
-      <AddPanel label="Add staff member">
-        <form action={createStaff} className="space-y-3">
-          <StaffFields teams={teams} />
-          <SubmitButton pendingText="Saving..." className="w-full sm:w-auto">
-            Add staff member
-          </SubmitButton>
-        </form>
-      </AddPanel>
+      {role === "director" && (
+        <AddPanel label="Add staff member">
+          <form action={createStaff} className="space-y-3">
+            <StaffFields teams={teams} />
+            <SubmitButton pendingText="Saving..." className="w-full sm:w-auto">
+              Add staff member
+            </SubmitButton>
+          </form>
+        </AddPanel>
+      )}
 
       <SearchBox placeholder="Search staff by name, role or team..." defaultValue={q} />
 
@@ -70,7 +72,7 @@ export default async function StaffPage({
           <div className="py-6">
             <EmptyState
               title={q ? "No staff match your search" : "No staff yet"}
-              description={q ? "Try a different name or role." : "Add your first staff member above."}
+              description={q ? "Try a different name or role." : role === "director" ? "Add your first staff member above." : "A director can add them."}
             />
           </div>
         )}

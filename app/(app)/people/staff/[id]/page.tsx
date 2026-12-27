@@ -115,18 +115,24 @@ export default async function StaffDetailPage({
         }
       >
         <SectionCard title="Details">
-          <form action={updateWithId} className="space-y-4">
-            <StaffFields member={member} teams={teams} />
-            <SubmitButton pendingText="Saving...">Save changes</SubmitButton>
-          </form>
+          {role === "director" ? (
+            <form action={updateWithId} className="space-y-4">
+              <StaffFields member={member} teams={teams} />
+              <SubmitButton pendingText="Saving...">Save changes</SubmitButton>
+            </form>
+          ) : (
+            <p className="text-muted">Only a director can change staff records.</p>
+          )}
         </SectionCard>
       </DetailGrid>
 
-      <DangerZone description="Deleting removes this staff record for good.">
-        <form action={deleteWithId}>
-          <ConfirmButton confirmMessage="Delete this staff record? This can't be undone.">Delete staff member</ConfirmButton>
-        </form>
-      </DangerZone>
+      {role === "director" && (
+        <DangerZone description="Deleting removes this staff record for good, and they can no longer see your camp.">
+          <form action={deleteWithId}>
+            <ConfirmButton confirmMessage="Delete this staff record? This can't be undone.">Delete staff member</ConfirmButton>
+          </form>
+        </DangerZone>
+      )}
     </div>
   );
 }

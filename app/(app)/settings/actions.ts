@@ -117,6 +117,17 @@ export async function revokeInvite(id: string) {
   revalidatePath("/settings");
 }
 
+/** Takes away someone's access at once. Their staff record and past messages stay. */
+export async function removeMember(memberId: string) {
+  // Not requireWritableCamp: a director can always remove someone, even once the trial has ended.
+  const { supabase, role } = await requireCamp();
+  if (role !== "director") fail("Only directors can remove people.");
+  if (!isSupabaseConfigured()) fail("Removing people is switched off in the demo.");
+  const { data: removed, error } = await supabase.rpc("remove_member", { p_user: memberId });
+  if (error || !removed) fail("Couldn't remove that person. Please try again.");
+  saved("Removed. They can't see your camp any more.");
+}
+
 export async function disconnectGmail() {
   const { supabase, campId, role } = await requireWritableCamp();
   if (role !== "director") fail("Only directors can disconnect Gmail.");

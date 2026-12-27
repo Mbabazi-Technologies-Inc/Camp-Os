@@ -18,6 +18,8 @@ export const metadata: Metadata = {
   title: { default: brand.name, template: TITLE_TEMPLATE },
   description: brand.tagline,
   applicationName: brand.name,
+  openGraph: { type: "website", siteName: brand.name, title: brand.name, description: brand.tagline },
+  twitter: { card: "summary_large_image" },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
