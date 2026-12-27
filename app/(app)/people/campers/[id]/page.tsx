@@ -68,17 +68,17 @@ export default async function CamperDetailPage({
             {guardian ? (
               <div>
                 <Link href={`/people/guardians/${guardian.id}`} className="group flex items-center gap-3">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-semibold text-primary">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-soft font-semibold text-primary">
                     {initials(`${guardian.first_name} ${guardian.last_name}`)}
                   </span>
                   <span className="min-w-0">
                     <span className="block truncate font-semibold text-foreground group-hover:text-primary">
                       {guardian.first_name} {guardian.last_name}
                     </span>
-                    {guardian.relationship && <span className="block text-sm text-muted">{guardian.relationship}</span>}
+                    {guardian.relationship && <span className="block text-muted">{guardian.relationship}</span>}
                   </span>
                 </Link>
-                <div className="mt-4 space-y-2 text-sm">
+                <div className="mt-4 space-y-2">
                   {guardian.phone && (
                     <a href={`tel:${guardian.phone}`} className="flex items-center gap-2.5 text-foreground hover:text-primary">
                       <Phone size={15} className="text-muted" /> {guardian.phone}
@@ -92,7 +92,7 @@ export default async function CamperDetailPage({
                 </div>
               </div>
             ) : (
-              <p className="flex items-center gap-2 text-sm text-muted">
+              <p className="flex items-center gap-2 text-muted">
                 <UserRound size={16} /> No guardian linked yet. Choose one in the details.
               </p>
             )}

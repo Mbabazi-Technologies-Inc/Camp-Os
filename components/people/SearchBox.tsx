@@ -9,17 +9,19 @@ export function SearchBox({
   defaultValue?: string;
 }) {
   return (
-    <form method="GET" className="relative mb-4">
+    <form method="GET" className="relative mb-5">
       <Search
-        size={17}
-        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none"
+        size={20}
+        aria-hidden
+        className="absolute left-4 top-1/2 -translate-y-1/2 text-muted pointer-events-none"
       />
       <input
         type="search"
+        aria-label={placeholder.replace(/\.+$/, "")}
         name="q"
         defaultValue={defaultValue}
         placeholder={placeholder}
-        className="w-full rounded-xl border border-border bg-surface pl-10 pr-3 h-11 text-base text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
+        className="h-13 w-full rounded-full border border-primary/30 bg-surface pl-12 pr-5 text-base text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary"
       />
     </form>
   );

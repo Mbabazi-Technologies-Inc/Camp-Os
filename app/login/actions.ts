@@ -8,6 +8,9 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { DEMO_COOKIE, DEMO_VIEW_AS_COOKIE } from "@/lib/demo/client";
 import { resetDemoData } from "@/lib/demo/store";
 import { field } from "@/lib/form";
+import { appOrigin } from "@/lib/origin";
+import { MIN_PASSWORD } from "@/lib/password";
+import { safePath } from "@/lib/safe-path";
 import { SETUP_DISMISS_COOKIE } from "@/lib/setup-checklist";
 import { withSaved } from "@/lib/saved";
 
@@ -37,7 +40,7 @@ export async function signIn(formData: FormData) {
 
   const email = field(formData, "email").trim();
   const password = field(formData, "password");
-  const redirectTo = (field(formData, "redirectTo") || "/dashboard");
+  const redirectTo = safePath(field(formData, "redirectTo"));
 
   if (!email || !password) {
     fail("signin", redirectTo, "Enter your email and password.");
@@ -50,7 +53,7 @@ export async function signIn(formData: FormData) {
     fail("signin", redirectTo, error.message);
   }
 
-  redirect(redirectTo || "/dashboard");
+  redirect(redirectTo);
 }
 
 export async function signUp(formData: FormData) {
@@ -67,8 +70,8 @@ export async function signUp(formData: FormData) {
   if (!email || !password) {
     fail("signup", "", "Enter your email and password.");
   }
-  if (password.length < 6) {
-    fail("signup", "", "Password must be at least 6 characters.");
+  if (password.length < MIN_PASSWORD) {
+    fail("signup", "", `Use a password of at least ${MIN_PASSWORD} characters.`);
   }
 
   const supabase = await createClient();
@@ -77,7 +80,10 @@ export async function signUp(formData: FormData) {
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    options: { data: { full_name: fullName, camp_name: campName } },
+    options: {
+      data: { full_name: fullName, camp_name: campName },
+      emailRedirectTo: `${await appOrigin()}/auth/confirm?next=/dashboard`,
+    },
   });
 
   if (error) {
@@ -94,6 +100,21 @@ export async function signUp(formData: FormData) {
   }
 
   redirect("/dashboard");
+}
+
+/** Emails a link for choosing a new password. Says the same thing whether or not the address has an account. */
+export async function requestPasswordReset(formData: FormData) {
+  if (!isSupabaseConfigured()) redirect("/login");
+  const email = field(formData, "email").trim();
+  if (!email) redirect("/login/reset?error=" + encodeURIComponent("Enter your email."));
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${await appOrigin()}/auth/confirm?next=/settings/password`,
+  });
+  if (error?.status === 429) {
+    redirect("/login/reset?error=" + encodeURIComponent("Please wait a minute before asking for another link."));
+  }
+  redirect("/login/reset?sent=1");
 }
 
 export async function signOut() {

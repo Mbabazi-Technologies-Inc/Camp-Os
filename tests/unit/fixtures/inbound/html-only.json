@@ -1,0 +1,9 @@
+{
+  "FromFull": { "Email": "ann@example.com", "Name": "" },
+  "ToFull": [{ "Email": "sample-camp-0a1b2c3d4e@inbox.example", "Name": "" }],
+  "Subject": "Packing",
+  "MessageID": "provider-id-2",
+  "TextBody": "",
+  "HtmlBody": "<html><head><title>Mail</title><style>p{color:red}</style></head><body><p>Hello,</p><p>What should we pack for <b>overnight&nbsp;camp</b>?<br>Is a tent needed?</p><ul><li>Boots</li></ul><script>steal()</script></body></html>",
+  "Headers": []
+}

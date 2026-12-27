@@ -1,0 +1,13 @@
+{
+  "FromFull": { "Email": "Jordan.Parker@Example.com", "Name": "Jordan Parker" },
+  "From": "Jordan.Parker@Example.com",
+  "ToFull": [{ "Email": "office@samplecamp.example", "Name": "Camp Office" }],
+  "CcFull": [],
+  "BccFull": [],
+  "OriginalRecipient": "Sample-Camp-0a1b2c3d4e@inbox.example",
+  "Subject": "Early pickup Friday?",
+  "MessageID": "provider-id-1",
+  "TextBody": "Hi there,\n\nCould I pick Maya up at 3 on Friday?\n\nThanks,\nJordan",
+  "HtmlBody": "<p>ignored</p>",
+  "Headers": [{ "Name": "Message-ID", "Value": "<abc@mail.example.com>" }]
+}

@@ -11,7 +11,7 @@ function SendButton() {
       type="submit"
       disabled={pending}
       aria-label="Send message"
-      className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-60"
+      className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 text-base font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-60"
     >
       <SendHorizontal size={15} />
       <span className="hidden sm:inline">{pending ? "Sending" : "Send"}</span>
@@ -93,11 +93,11 @@ export function Composer({
                   e.preventDefault();
                   pick(person);
                 }}
-                className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm ${i === active ? "bg-primary-soft" : "hover:bg-surface-muted"}`}
+                className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-base ${i === active ? "bg-primary-soft" : "hover:bg-surface-muted"}`}
               >
                 <AtSign size={14} className="shrink-0 text-muted" />
                 <span className="font-medium text-foreground">{person.name}</span>
-                <span className="truncate text-xs text-muted">{person.detail}</span>
+                <span className="truncate text-[15px] text-muted">{person.detail}</span>
               </button>
             </li>
           ))}
@@ -111,7 +111,7 @@ export function Composer({
           if (boxRef.current) resize(boxRef.current);
           setMention(null);
         }}
-        className="flex items-end gap-2 rounded-2xl border border-[#cfc7b9] bg-surface p-2 shadow-card focus-within:border-primary"
+        className="flex items-end gap-2 rounded-3xl border border-primary/30 bg-surface p-2 shadow-card focus-within:border-primary"
       >
         <label htmlFor={inputId} className="sr-only">
           {placeholder}
@@ -125,7 +125,7 @@ export function Composer({
           placeholder={placeholder}
           enterKeyHint="send"
           autoComplete="off"
-          className="max-h-40 min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 text-[15px] text-foreground placeholder:text-muted focus:outline-none"
+          className="max-h-40 min-h-11 pt-2.5 flex-1 resize-none bg-transparent px-2 pb-1.5 text-base text-foreground placeholder:text-muted focus:outline-none"
           onKeyDown={(e) => {
             if (matches.length > 0) {
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -159,7 +159,7 @@ export function Composer({
         {canAnnounce && (
           <label
             title="Announcement: everyone is asked to confirm they've read it"
-            className="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-muted hover:bg-surface-muted has-[:checked]:bg-accent-soft has-[:checked]:text-warning"
+            className="flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[15px] font-semibold text-muted hover:bg-surface-muted has-[:checked]:bg-accent-soft has-[:checked]:text-warning"
           >
             <input type="checkbox" name="announce" className="peer sr-only" />
             <Megaphone size={15} />

@@ -7,14 +7,15 @@ type Draft = Database["public"]["Tables"]["email_drafts"]["Row"];
 
 /** One email in a list: who, what they want, and whether the reply is ready. */
 export function EmailRow({ draft }: { draft: Draft }) {
-  const needsYou = isPersonalEmail(draft) || draft.category === "medical" || draft.urgency === "urgent";
+  const personal = isPersonalEmail(draft);
+  const needsYou = personal || Boolean(draft.draft_problem) || draft.category === "medical" || draft.urgency === "urgent";
   const state =
     draft.status === "approved"
       ? "Replied"
       : draft.status === "dismissed"
         ? "No reply needed"
         : needsYou
-          ? "Needs you"
+          ? personal ? "Private, needs you" : draft.draft_problem ? "Needs a reply from you" : "Needs you"
           : draft.group_enquiry
             ? "Group booking"
             : "Ready to check";

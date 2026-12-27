@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireWritableCamp } from "@/lib/auth";
-import { analyzeAndDraftEmail, type EmailAnalysis } from "@/lib/ai/email";
+import { prepareReply } from "@/lib/email-intake";
+import { markSynced } from "@/lib/google-tokens";
 import { getGmailConnection } from "@/lib/gmail-account";
 import { listInboxMessages, getMessage, createReplyDraft } from "@/lib/gmail";
 import type { createClient } from "@/lib/supabase/server";
@@ -15,42 +16,10 @@ import { syncRetreatGroupToCalendar } from "@/lib/retreat-calendar";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
-async function fetchKnowledgeBase(supabase: Supabase, campId: string) {
-  const { data } = await supabase
-    .from("knowledge_base")
-    .select("id, category, title, content")
-    .eq("camp_id", campId)
-    .order("updated_at", { ascending: false });
-  return data ?? [];
-}
-
-async function fetchRegistrationPortalUrl(supabase: Supabase, campId: string) {
-  const { data } = await supabase
-    .from("camps")
-    .select("registration_portal_url")
-    .eq("id", campId)
-    .maybeSingle();
-  return data?.registration_portal_url ?? null;
-}
-
 function revalidateEmailViews(id?: string) {
   revalidatePath("/email-assistant");
   revalidatePath("/dashboard");
   if (id) revalidatePath(`/email-assistant/${id}`);
-}
-
-function analysisFields(analysis: EmailAnalysis) {
-  return {
-    category: analysis.category,
-    urgency: analysis.urgency,
-    ai_summary: analysis.summary,
-    ai_draft: analysis.draft,
-    edited_draft: analysis.draft,
-    suggested_task_title: analysis.suggested_task?.title ?? null,
-    suggested_task_due: analysis.suggested_task?.due_date ?? null,
-    ai_sources: analysis.sources,
-    group_enquiry: analysis.group_enquiry,
-  };
 }
 
 export async function createEmailDraft(formData: FormData) {
@@ -65,24 +34,7 @@ export async function createEmailDraft(formData: FormData) {
   const senderEmail = field(formData, "sender_email").trim() || null;
   const subject = field(formData, "subject").trim() || null;
 
-  const knowledgeBase = await fetchKnowledgeBase(supabase, campId);
-  const registrationPortalUrl = await fetchRegistrationPortalUrl(supabase, campId);
-
-  let analysis: EmailAnalysis;
-  try {
-    analysis = await analyzeAndDraftEmail({
-      originalEmail,
-      senderName,
-      subject,
-      knowledgeBase,
-      registrationPortalUrl,
-    });
-  } catch {
-    redirect(
-      "/email-assistant/new?error=" +
-        encodeURIComponent("We couldn't write a reply for that email. Please try again.")
-    );
-  }
+  const reply = await prepareReply(supabase, campId, { originalEmail, senderName, subject });
 
   const { data: draft, error } = await supabase
     .from("email_drafts")
@@ -94,7 +46,7 @@ export async function createEmailDraft(formData: FormData) {
       subject,
       source: "manual",
       status: "pending",
-      ...analysisFields(analysis),
+      ...reply,
     })
     .select("id")
     .single();
@@ -127,7 +79,7 @@ async function nextToCheck(supabase: Supabase, campId: string, id: string, creat
  * finishes the email. Nothing here sends anything.
  */
 export async function saveEmailDraft(id: string, formData: FormData) {
-  const { supabase, campId, userId } = await requireWritableCamp();
+  const { supabase, campId, userId, fullName } = await requireWritableCamp();
 
   const editedDraft = field(formData, "edited_draft");
   const category = (field(formData, "category") || "other") as EmailCategory;
@@ -145,7 +97,14 @@ export async function saveEmailDraft(id: string, formData: FormData) {
 
   await supabase
     .from("email_drafts")
-    .update({ edited_draft: editedDraft, category, urgency, status })
+    .update({
+      edited_draft: editedDraft,
+      category,
+      urgency,
+      status,
+      // The database works these out itself; this is for the demo, which has none.
+      ...(status === "approved" ? { approved_by: userId, approved_by_name: fullName } : {}),
+    })
     .eq("id", id)
     .eq("camp_id", campId);
 
@@ -242,31 +201,26 @@ export async function regenerateDraft(id: string, formData: FormData) {
   if (!draft) redirect("/email-assistant");
 
   const instructions = field(formData, "instructions").trim();
-  const knowledgeBase = await fetchKnowledgeBase(supabase, campId);
-  const registrationPortalUrl = await fetchRegistrationPortalUrl(supabase, campId);
-
-  let analysis: EmailAnalysis;
-  try {
-    analysis = await analyzeAndDraftEmail({
-      originalEmail: draft.original_email,
-      senderName: draft.sender_name,
-      subject: draft.subject,
-      knowledgeBase,
-      registrationPortalUrl,
-      instructions: instructions || undefined,
-    });
-  } catch {
+  const reply = await prepareReply(supabase, campId, {
+    originalEmail: draft.original_email,
+    senderName: draft.sender_name,
+    subject: draft.subject,
+    instructions: instructions || undefined,
+  });
+  if (reply.draft_problem) {
     redirect(
       `/email-assistant/${id}?error=` +
         encodeURIComponent(
-          "We couldn't rewrite the reply. Yours is unchanged, so please try again."
+          reply.draft_problem === "limit"
+            ? "You've used all the AI replies for now, so this one is unchanged. Edit it yourself, or try again tomorrow."
+            : "We couldn't rewrite the reply. Yours is unchanged, so please try again."
         )
     );
   }
 
   await supabase
     .from("email_drafts")
-    .update({ status: "pending", ...analysisFields(analysis) })
+    .update({ status: "pending", ...reply })
     .eq("id", id)
     .eq("camp_id", campId);
 
@@ -342,9 +296,6 @@ export async function syncGmailInbox() {
       : { data: [] };
     const known = new Set((existing ?? []).map((e) => e.gmail_message_id));
 
-    const knowledgeBase = await fetchKnowledgeBase(supabase, campId);
-    const registrationPortalUrl = await fetchRegistrationPortalUrl(supabase, campId);
-
     for (const summary of messages) {
       if (known.has(summary.id)) {
         skipped++;
@@ -359,19 +310,11 @@ export async function syncGmailInbox() {
         continue;
       }
 
-      let analysis: EmailAnalysis;
-      try {
-        analysis = await analyzeAndDraftEmail({
-          originalEmail: message.bodyText,
-          senderName: message.fromName,
-          subject: message.subject,
-          knowledgeBase,
-          registrationPortalUrl,
-        });
-      } catch {
-        continue; // Leave it for the next sync rather than failing the batch.
-      }
-
+      const reply = await prepareReply(supabase, campId, {
+        originalEmail: message.bodyText,
+        senderName: message.fromName,
+        subject: message.subject,
+      });
       await supabase.from("email_drafts").insert({
         camp_id: campId,
         original_email: message.bodyText,
@@ -382,15 +325,12 @@ export async function syncGmailInbox() {
         gmail_message_id: message.id,
         gmail_thread_id: message.threadId,
         status: "pending",
-        ...analysisFields(analysis),
+        ...reply,
       });
       imported++;
     }
 
-    await supabase
-      .from("gmail_accounts")
-      .update({ last_synced_at: new Date().toISOString() })
-      .eq("camp_id", campId);
+    await markSynced("gmail", campId);
   } catch {
     redirect(
       "/email-assistant?error=" +

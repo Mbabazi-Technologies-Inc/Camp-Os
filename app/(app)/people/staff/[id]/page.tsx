@@ -59,7 +59,7 @@ export default async function StaffDetailPage({
           <>
             {member.role && <MetaItem icon={<BadgeCheck size={14} />}>{member.role}</MetaItem>}
             {statusOf(member, todayISODate()) && (
-              <span className="rounded-full bg-surface-muted px-2.5 py-0.5 text-xs font-medium text-foreground">
+              <span className="rounded-full bg-surface-muted px-2.5 py-0.5 text-[15px] font-medium text-foreground">
                 {statusOf(member, todayISODate())!.emoji} {statusOf(member, todayISODate())!.text}
               </span>
             )}
@@ -71,7 +71,7 @@ export default async function StaffDetailPage({
               <form action={startDirectMessage.bind(null, member.id)}>
                 <button
                   type="submit"
-                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover"
+                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 font-semibold text-white shadow-sm hover:bg-primary-hover"
                 >
                   <MessageCircle size={16} /> Message
                 </button>
@@ -80,7 +80,7 @@ export default async function StaffDetailPage({
             {member.under_18 && (
               <span
                 title="Under-18 staff are messaged in channels, not one-on-one"
-                className="inline-flex h-10 items-center gap-2 rounded-xl border border-border px-3 text-sm text-muted"
+                className="inline-flex h-10 items-center gap-2 rounded-xl border border-border px-3 text-muted"
               >
                 <Lock size={14} /> Channels only
               </span>
@@ -88,7 +88,7 @@ export default async function StaffDetailPage({
             {role === "director" && (
               <Link
                 href={`/tasks/team?to=person:${member.id}`}
-                className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-surface px-3.5 text-sm font-semibold text-foreground hover:bg-surface-muted"
+                className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-surface px-3.5 font-semibold text-foreground hover:bg-surface-muted"
               >
                 <ListPlus size={16} /> Send a task
               </Link>
@@ -109,7 +109,7 @@ export default async function StaffDetailPage({
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-muted">Nothing assigned right now.</p>
+              <p className="text-muted">Nothing assigned right now.</p>
             )}
           </SectionCard>
         }

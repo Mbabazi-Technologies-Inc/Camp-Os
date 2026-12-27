@@ -5,7 +5,7 @@ import { Lock } from "lucide-react";
 // subscription. Nothing is deleted; changes are refused until they subscribe.
 export function ReadOnlyBanner() {
   return (
-    <div className="bg-warning-soft border-b border-warning/20 px-4 py-2 text-center">
+    <div data-app-chrome className="bg-warning-soft border-b border-warning/20 px-4 py-2 text-center">
       <p className="text-xs text-foreground">
         <Lock size={12} className="inline-block mr-1.5 -mt-0.5 text-warning" />
         <strong className="font-semibold">Read-only</strong> - your free trial has ended. Your

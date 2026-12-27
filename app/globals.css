@@ -107,3 +107,9 @@ body {
     animation: none;
   }
 }
+
+/* The board page prints on its own: no menus, no banners. */
+@media print {
+  body { background: #fff; }
+  nav, [data-app-chrome] { display: none !important; }
+}

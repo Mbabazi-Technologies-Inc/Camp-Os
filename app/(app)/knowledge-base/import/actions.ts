@@ -23,6 +23,7 @@ import {
   type ImportedEntry,
   type PageFailure,
 } from "@/lib/kb-import";
+import { PDF_LIMITS, entriesFromPdfLines, readPdfLines } from "@/lib/pdf-import";
 import { KNOWLEDGE_CATEGORY_LABELS } from "@/lib/labels";
 import type { KnowledgeCategory } from "@/lib/supabase/database.types";
 
@@ -37,6 +38,8 @@ export interface ImportPreviewState {
   /** How long finding the entries took, for the setup-time measure. */
   elapsedMs?: number;
   error?: string;
+  /** What went wrong with a handbook PDF. */
+  pdfError?: string;
   /** The website showed a security check, so the paste box is opened. */
   blocked?: boolean;
   /** Text the director pasted, kept so a failed attempt can be edited. */
@@ -99,6 +102,28 @@ export async function previewFaqImport(
     }
     const at = Date.now();
     return { sourceUrl: "", entries, elapsedMs: at - started, pastedText: text, skippedMenuLines, keepMenuLines, at };
+  }
+
+  // A parent handbook. Read in memory; the file itself is never kept.
+  if (field(formData, "mode") === "pdf") {
+    const file = formData.get("handbook");
+    if (!(file instanceof File) || file.size === 0) return { pdfError: "Choose your handbook first.", at: Date.now() };
+    if (file.size > PDF_LIMITS.maxBytes) {
+      return { pdfError: "That file is over 4 MB. Save a smaller copy, or paste the text instead.", at: Date.now() };
+    }
+    try {
+      const entries = entriesFromPdfLines(await readPdfLines(new Uint8Array(await file.arrayBuffer())));
+      if (entries.length === 0) {
+        return { pdfError: "We couldn't find headings or questions in that PDF. Paste the text instead.", at: Date.now() };
+      }
+      const at = Date.now();
+      return { sourceUrl: "", entries, elapsedMs: at - started, at };
+    } catch (error) {
+      return {
+        pdfError: error instanceof ImportError ? error.message : "We couldn't read that PDF. Paste the text instead.",
+        at: Date.now(),
+      };
+    }
   }
 
   const raw = field(formData, "url");

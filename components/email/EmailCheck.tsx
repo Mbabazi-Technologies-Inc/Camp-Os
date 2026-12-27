@@ -9,14 +9,21 @@ import { Input, Label, Select, Textarea } from "@/components/ui/Field";
 import { DraftSources, type DraftSource } from "@/components/email/DraftSources";
 import { bookingsDuring, type BookingDates, type GroupEnquiry } from "@/lib/enquiry";
 import { EMAIL_CATEGORY_LABELS, EMAIL_URGENCY_LABELS } from "@/lib/labels";
-import type { EmailCategory, EmailUrgency } from "@/lib/supabase/database.types";
+import { blanksIn } from "@/lib/blanks";
+import type { DraftProblem, EmailCategory, EmailUrgency } from "@/lib/supabase/database.types";
+
+const PROBLEMS: Record<DraftProblem, string> = {
+  limit: "Your camp has used all its AI replies for now, so this one is for you to write. More are ready tomorrow, or at the start of the month.",
+  failed: "The AI couldn't write a reply this time. Press Rewrite to try again, or write it here.",
+  paused: "Your free trial has ended, so no reply was written. The email is safe here.",
+};
 
 type Action = (formData: FormData) => void | Promise<void>;
 
-function CheckButton({ intent, children, ...props }: { intent: string } & React.ComponentProps<typeof Button>) {
+function CheckButton({ intent, children, needs = true, ...props }: { intent: string; /** False while there is nothing to approve. */ needs?: boolean } & React.ComponentProps<typeof Button>) {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" name="intent" value={intent} disabled={pending} {...props}>
+    <Button type="submit" name="intent" value={intent} disabled={pending || !needs} {...props}>
       {children}
     </Button>
   );
@@ -41,6 +48,7 @@ export function EmailCheck({
   urgency,
   isGmail,
   personal,
+  problem,
   medical,
   sources,
   task,
@@ -63,6 +71,8 @@ export function EmailCheck({
   isGmail: boolean;
   /** The email holds a family's private details: no AI reply was written. */
   personal: boolean;
+  /** Why there is no written reply, if there isn't one. */
+  problem: DraftProblem | null;
   medical: boolean;
   sources: DraftSource[] | null;
   task: { title: string; due: string | null } | null;
@@ -84,6 +94,7 @@ export function EmailCheck({
   const instructions = useRef<HTMLTextAreaElement>(null);
   const clashes = bookingsDuring(bookings, arrival || null, departure || null);
   const edited = text !== reply;
+  const blanks = blanksIn(text);
 
   // The browser only allows copying straight after a tap, so copy first and
   // then save. The server is told whether it worked and never claims it did
@@ -159,8 +170,9 @@ export function EmailCheck({
           <form id="check" action={submit}>
             <div className="rounded-3xl bg-surface p-5 md:p-8">
               <label htmlFor="edited_draft" className="text-lg font-bold">
-                {personal ? "A holding reply, for you to finish" : "Here's a reply for you to check"}
+                {personal ? "A holding reply, for you to finish" : problem ? "Write your reply" : "Here's a reply for you to check"}
               </label>
+              {problem && <p className="mt-2 rounded-2xl bg-accent-soft px-4 py-3 font-medium">{PROBLEMS[problem]}</p>}
               <textarea
                 id="edited_draft"
                 name="edited_draft"
@@ -168,6 +180,11 @@ export function EmailCheck({
                 onChange={(e) => setText(e.target.value)}
                 className="mt-2 block min-h-56 w-full resize-y rounded-lg bg-transparent text-[17px] leading-relaxed [field-sizing:content] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-8 md:text-lg"
               />
+              {blanks.length > 0 && (
+                <p role="alert" className="mb-3 rounded-2xl bg-accent-soft px-4 py-3 font-medium">
+                  Fill in {blanks.slice(0, 3).join(", ")}{blanks.length > 3 ? " and the other blanks" : ""} before you use this reply.
+                </p>
+              )}
               <DraftSources sources={sources} />
             </div>
 
@@ -251,7 +268,7 @@ export function EmailCheck({
                   Rewrite
                 </Button>
               )}
-              <CheckButton intent="approve" variant="main" size="lg" className={`!px-4 md:!px-8 ${personal ? "col-span-2" : ""}`}>
+              <CheckButton intent="approve" variant="main" size="lg" needs={text.trim().length > 0} className={`!px-4 md:!px-8 ${personal ? "col-span-2" : ""}`}>
                 {mainLabel}
               </CheckButton>
             </div>

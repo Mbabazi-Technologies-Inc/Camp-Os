@@ -71,3 +71,32 @@ export const KB_STARTERS: KnowledgeStarter[] = [
       "We expect campers to be kind, follow staff instructions, and stay with their group. Our discipline approach: first a conversation with the counselor, then a check-in with the director, then a call home. Physical aggression, bullying, or leaving the group area may result in immediate parent pickup and possible dismissal without refund.",
   },
 ];
+
+// For camps that rent their site to churches, schools and other groups. Added
+// separately, since not every camp does.
+export const RENTAL_STARTERS: KnowledgeStarter[] = [
+  {
+    category: "other",
+    title: "Group bookings: rental rates and deposit",
+    content:
+      "Weekend rental is [$95] per person for [two nights], with a minimum of [25] people. A deposit of [$500] holds your dates. To book, fill in our rental form at [your booking form link].",
+  },
+  {
+    category: "other",
+    title: "Group rental: size, seasons and dates",
+    content:
+      "We host groups of [20 to 110] from [September to June]. Tell us your preferred dates and we will check whether they are open.",
+  },
+  {
+    category: "other",
+    title: "Group rental: what's included",
+    content:
+      "The price includes [five meals, from Friday supper to Sunday lunch], use of [the lodge, cabins and waterfront], and [one meeting room]. Please bring [your own bedding and towels]. Activities such as [the climbing wall] can be added for [$10] per person.",
+  },
+  {
+    category: "policy",
+    title: "Group rental: cancellation",
+    content:
+      "If your group cancels more than [60 days] before arrival, we refund everything except the deposit. After that, [half] of the total is due. Final numbers are needed [two weeks] before you arrive.",
+  },
+];

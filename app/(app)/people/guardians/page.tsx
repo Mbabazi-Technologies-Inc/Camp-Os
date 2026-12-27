@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { HeartHandshake as HeartHandshakeIcon } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { createGuardian } from "../actions";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { initials } from "@/lib/initials";
 import { AddPanel } from "@/components/ui/AddPanel";
+import { PersonRow } from "@/components/people/PersonRow";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input, Textarea, Label } from "@/components/ui/Field";
@@ -35,7 +33,7 @@ export default async function GuardiansPage({
 
   return (
     <div>
-      <PageHeader icon={HeartHandshakeIcon} eyebrow="People" title="Guardians" description="Parent and guardian contact records." />
+      <PageHeader title="Guardians" description="Parent and guardian contact records." />
 
       <AddPanel label="Add guardian">
         <form action={createGuardian} className="space-y-3">
@@ -73,29 +71,16 @@ export default async function GuardiansPage({
 
       <SearchBox placeholder="Search guardians by name or email..." defaultValue={q} />
 
-      <Card className="px-3">
+      <Card className="px-5 py-2 md:px-8 md:py-3">
         {guardians && guardians.length > 0 ? (
           <div className="divide-y divide-border">
             {guardians.map((guardian) => (
-              <Link
+              <PersonRow
                 key={guardian.id}
                 href={`/people/guardians/${guardian.id}`}
-                className="group flex items-center gap-3 py-3 px-1"
-              >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold bg-primary-soft text-primary">
-                  {initials(`${guardian.first_name} ${guardian.last_name}`)}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium text-foreground truncate transition-colors group-hover:text-primary">
-                    {guardian.first_name} {guardian.last_name}
-                  </p>
-                  <p className="text-sm text-muted truncate">
-                    {[guardian.relationship, guardian.phone, guardian.email]
-                      .filter(Boolean)
-                      .join(" · ") || "No contact info on file"}
-                  </p>
-                </div>
-              </Link>
+                name={`${guardian.first_name} ${guardian.last_name}`}
+                detail={[guardian.relationship, guardian.phone, guardian.email].filter(Boolean).join(", ") || "No contact details yet"}
+              />
             ))}
           </div>
         ) : (

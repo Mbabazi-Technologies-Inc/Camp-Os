@@ -86,7 +86,8 @@ export default async function AppLayout({
     { label: "Retreat groups", detail: "Bookings", href: "/groups", group: "Page" },
     { label: "People", detail: "Campers, guardians and staff", href: "/people", group: "Page" },
     { label: "Camp answers", detail: "What replies are written from", href: "/knowledge-base", group: "Page" },
-    { label: "Settings", detail: "", href: "/settings", group: "Page" },
+    ...(isDirector ? [{ label: "For your board", detail: "What was saved, and who approved it", href: "/records", group: "Page" }] : []),
+    { label: "Settings", detail: "Camp, email and team", href: "/settings", group: "Page" },
     { label: "Search", detail: "Messages and tasks", href: "/search", group: "Page" },
     ...channels.map((c) => ({
       label: c.kind === "direct" ? c.label : `#${c.label}`,

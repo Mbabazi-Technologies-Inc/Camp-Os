@@ -27,7 +27,7 @@ export function TopNav({
 }) {
   const pathname = usePathname();
   return (
-    <header className="hidden flex-wrap items-center gap-x-6 gap-y-3 px-6 pt-5 md:flex lg:px-10">
+    <header data-app-chrome className="hidden flex-wrap items-center gap-x-6 gap-y-3 px-6 pt-5 md:flex lg:px-10">
       <Link href="/dashboard" className="text-[21px] font-bold tracking-[-0.02em] text-foreground lg:min-w-44">
         {brand.name}
       </Link>

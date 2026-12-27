@@ -11,25 +11,21 @@ const TABS = [
 
 export function PeopleTabs() {
   const pathname = usePathname();
-
   return (
-    <div className="flex gap-1 mb-5 border-b border-border">
+    <nav aria-label="People" className="mb-6 flex gap-1.5">
       {TABS.map((tab) => {
         const active = pathname.startsWith(tab.href);
         return (
           <Link
             key={tab.href}
             href={tab.href}
-            className={`px-3 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors ${
-              active
-                ? "border-primary text-primary"
-                : "border-transparent text-muted hover:text-foreground"
-            }`}
+            aria-current={active ? "page" : undefined}
+            className={`inline-flex min-h-11 items-center rounded-full px-4 font-semibold ${active ? "bg-primary text-white" : "hover:bg-primary-soft"}`}
           >
             {tab.label}
           </Link>
         );
       })}
-    </div>
+    </nav>
   );
 }

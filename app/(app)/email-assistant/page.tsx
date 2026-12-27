@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { LinkButton } from "@/components/ui/Button";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { SectionHeading } from "@/components/ui/SectionHeading";
+import { isPersonalEmail } from "@/lib/email-heading";
 import { EmailRow } from "@/components/email/EmailRow";
 
 export const metadata: Metadata = { title: "Inbox" };
@@ -18,9 +19,9 @@ export const dynamic = "force-dynamic";
 export default async function EmailAssistantPage({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; error?: string }>;
+  searchParams: Promise<{ notice?: string; error?: string; show?: string }>;
 }) {
-  const { notice, error } = await searchParams;
+  const { notice, error, show } = await searchParams;
   const { supabase, campId } = await requireCamp();
 
   const [{ data: pending }, { data: history }, { data: gmailAccount }] = await Promise.all([
@@ -34,7 +35,11 @@ export default async function EmailAssistantPage({
       .limit(20),
     supabase.from("gmail_accounts").select("email, last_synced_at").eq("camp_id", campId).maybeSingle(),
   ]);
-  const waiting = pending ?? [];
+  const all = pending ?? [];
+  const privateCount = all.filter(isPersonalEmail).length;
+  const onlyPrivate = show === "private";
+  const waiting = onlyPrivate ? all.filter(isPersonalEmail) : all;
+  const done = onlyPrivate ? (history ?? []).filter(isPersonalEmail) : (history ?? []);
 
   return (
     <div>
@@ -56,20 +61,37 @@ export default async function EmailAssistantPage({
 
       <Card className="mb-10 px-5 py-5 md:px-8 md:py-6">
         <SectionHeading title="Waiting for a reply" count={waiting.length} />
+        {(privateCount > 0 || onlyPrivate) && (
+          <nav aria-label="Filter emails" className="mb-2 flex flex-wrap gap-2">
+            {[
+              { href: "/email-assistant", label: "All", on: !onlyPrivate },
+              { href: "/email-assistant?show=private", label: `Private, not sent to AI (${privateCount})`, on: onlyPrivate },
+            ].map((tab) => (
+              <Link
+                key={tab.href}
+                href={tab.href}
+                aria-current={tab.on ? "page" : undefined}
+                className={`inline-flex min-h-11 items-center rounded-full px-4 font-semibold ${tab.on ? "bg-primary text-white" : "bg-surface-muted"}`}
+              >
+                {tab.label}
+              </Link>
+            ))}
+          </nav>
+        )}
         {waiting.length > 0 ? (
           <div className="divide-y divide-border">
             {waiting.map((draft) => <EmailRow key={draft.id} draft={draft} />)}
           </div>
         ) : (
-          <EmptyState title="All caught up" description="Nobody is waiting for a reply." />
+          <EmptyState title="All caught up" description={onlyPrivate ? "No private emails are waiting." : "Nobody is waiting for a reply."} />
         )}
       </Card>
 
-      {history && history.length > 0 && (
+      {done.length > 0 && (
         <section className="mb-10 px-1 md:px-8">
           <SectionHeading title="Done" />
           <div className="divide-y divide-border">
-            {history.map((draft) => <EmailRow key={draft.id} draft={draft} />)}
+            {done.map((draft) => <EmailRow key={draft.id} draft={draft} />)}
           </div>
         </section>
       )}
@@ -89,7 +111,7 @@ export default async function EmailAssistantPage({
       ) : (
         <p className="px-1 text-muted md:px-8">
           Tired of pasting?{" "}
-          <Link href="/settings" className="font-semibold text-foreground underline underline-offset-4">Connect Gmail in Settings</Link>.
+          <Link href="/settings" className="font-semibold text-foreground underline underline-offset-4">Set up email forwarding in Settings</Link>.
         </p>
       )}
     </div>

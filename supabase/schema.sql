@@ -95,8 +95,10 @@ create unique index if not exists camps_stripe_subscription_id_idx
 
 alter table public.camps enable row level security;
 
+drop policy if exists "Members can view their camp" on public.camps;
 create policy "Members can view their camp" on public.camps
   for select using (id = public.user_camp_id());
+drop policy if exists "Directors can update their camp" on public.camps;
 create policy "Directors can update their camp" on public.camps
   for update using (id = public.user_camp_id() and public.is_camp_director())
   with check (id = public.user_camp_id());
@@ -109,8 +111,10 @@ grant update (name, registration_portal_url) on public.camps to authenticated;
 
 alter table public.profiles enable row level security;
 
+drop policy if exists "Users can view profiles in their camp" on public.profiles;
 create policy "Users can view profiles in their camp" on public.profiles
   for select using (id = auth.uid() or camp_id = public.user_camp_id());
+drop policy if exists "Users can update their own profile" on public.profiles;
 create policy "Users can update their own profile" on public.profiles
   for update using (id = auth.uid()) with check (id = auth.uid());
 
@@ -136,13 +140,17 @@ create table if not exists public.camp_invites (
 
 alter table public.camp_invites enable row level security;
 
+drop policy if exists "Members can view their camp invites" on public.camp_invites;
 create policy "Members can view their camp invites" on public.camp_invites
   for select using (camp_id = public.user_camp_id());
+drop policy if exists "Directors create invites" on public.camp_invites;
 create policy "Directors create invites" on public.camp_invites
   for insert with check (camp_id = public.user_camp_id() and public.is_camp_director());
+drop policy if exists "Directors update invites" on public.camp_invites;
 create policy "Directors update invites" on public.camp_invites
   for update using (camp_id = public.user_camp_id() and public.is_camp_director())
   with check (camp_id = public.user_camp_id());
+drop policy if exists "Directors delete invites" on public.camp_invites;
 create policy "Directors delete invites" on public.camp_invites
   for delete using (camp_id = public.user_camp_id() and public.is_camp_director());
 
@@ -213,6 +221,7 @@ create table if not exists public.tasks (
 
 alter table public.tasks enable row level security;
 
+drop policy if exists "Members manage their camp tasks" on public.tasks;
 create policy "Members manage their camp tasks" on public.tasks
   for all using (camp_id = public.user_camp_id())
   with check (camp_id = public.user_camp_id());
@@ -242,6 +251,7 @@ create table if not exists public.knowledge_base (
 
 alter table public.knowledge_base enable row level security;
 
+drop policy if exists "Members manage their camp knowledge base" on public.knowledge_base;
 create policy "Members manage their camp knowledge base" on public.knowledge_base
   for all using (camp_id = public.user_camp_id())
   with check (camp_id = public.user_camp_id());
@@ -271,6 +281,7 @@ create table if not exists public.guardians (
 
 alter table public.guardians enable row level security;
 
+drop policy if exists "Members manage their camp guardians" on public.guardians;
 create policy "Members manage their camp guardians" on public.guardians
   for all using (camp_id = public.user_camp_id())
   with check (camp_id = public.user_camp_id());
@@ -300,6 +311,7 @@ create table if not exists public.campers (
 
 alter table public.campers enable row level security;
 
+drop policy if exists "Members manage their camp campers" on public.campers;
 create policy "Members manage their camp campers" on public.campers
   for all using (camp_id = public.user_camp_id())
   with check (camp_id = public.user_camp_id());
@@ -330,6 +342,7 @@ create table if not exists public.staff (
 
 alter table public.staff enable row level security;
 
+drop policy if exists "Members manage their camp staff" on public.staff;
 create policy "Members manage their camp staff" on public.staff
   for all using (camp_id = public.user_camp_id())
   with check (camp_id = public.user_camp_id());
@@ -364,6 +377,7 @@ create table if not exists public.retreat_groups (
 
 alter table public.retreat_groups enable row level security;
 
+drop policy if exists "Members manage their camp retreat groups" on public.retreat_groups;
 create policy "Members manage their camp retreat groups" on public.retreat_groups
   for all using (camp_id = public.user_camp_id())
   with check (camp_id = public.user_camp_id());
@@ -388,7 +402,7 @@ create table if not exists public.email_drafts (
   sender_name text,
   sender_email text,
   subject text,
-  source text not null default 'manual' check (source in ('manual', 'gmail')),
+  source text not null default 'manual' check (source in ('manual', 'gmail', 'forward')),
   gmail_message_id text,
   gmail_thread_id text,
   category text check (
@@ -409,6 +423,7 @@ create table if not exists public.email_drafts (
 
 alter table public.email_drafts enable row level security;
 
+drop policy if exists "Members manage their camp email drafts" on public.email_drafts;
 create policy "Members manage their camp email drafts" on public.email_drafts
   for all using (camp_id = public.user_camp_id())
   with check (camp_id = public.user_camp_id());
@@ -436,17 +451,12 @@ create trigger email_drafts_set_updated_at
 
 -- ---------------------------------------------------------------------------
 -- gmail_accounts: one connected Gmail inbox per camp.
--- Tokens are only ever used server-side (route handlers / server actions);
--- they are visible to camp members through the API, which is acceptable for
--- a small trusted team but should move to a service-role-only table if the
--- app ever opens to untrusted members.
+-- Members see only the address and the last sync. The Google keys themselves are
+-- in google_tokens (below), which no signed-in user can read.
 -- ---------------------------------------------------------------------------
 create table if not exists public.gmail_accounts (
   camp_id uuid primary key references public.camps (id) on delete cascade,
   email text not null,
-  access_token text not null,
-  refresh_token text not null,
-  expires_at timestamptz not null,
   connected_by uuid references auth.users (id) on delete set null,
   last_synced_at timestamptz,
   created_at timestamptz not null default now(),
@@ -455,9 +465,16 @@ create table if not exists public.gmail_accounts (
 
 alter table public.gmail_accounts enable row level security;
 
-create policy "Members manage their camp gmail account" on public.gmail_accounts
-  for all using (camp_id = public.user_camp_id())
-  with check (camp_id = public.user_camp_id());
+drop policy if exists "Members manage their camp gmail account" on public.gmail_accounts;
+drop policy if exists "Members read their camp gmail account" on public.gmail_accounts;
+create policy "Members read their camp gmail account" on public.gmail_accounts
+  for select using (camp_id = public.user_camp_id());
+drop policy if exists "Directors disconnect gmail" on public.gmail_accounts;
+create policy "Directors disconnect gmail" on public.gmail_accounts
+  for delete using (camp_id = public.user_camp_id() and public.is_camp_director());
+
+-- Connecting and syncing are done by the server after it checks the person's role.
+revoke insert, update on public.gmail_accounts from anon, authenticated;
 
 drop trigger if exists gmail_accounts_set_updated_at on public.gmail_accounts;
 create trigger gmail_accounts_set_updated_at
@@ -726,17 +743,13 @@ create policy "Directors manage their camp routines" on public.routines
 -- ---------------------------------------------------------------------------
 -- calendar_accounts: one connected Google Calendar per camp. Confirmed
 -- retreat groups are written to it as all-day events so everyone on staff
--- sees who is on site, and the dashboard lists what's coming up. Tokens carry
--- only the calendar.events scope (no mail access). Like gmail_accounts, tokens
--- are member-readable for now; Milestone 3 moves them to a service-role table.
+-- sees who is on site, and the dashboard lists what's coming up. The keys carry
+-- only the calendar.events scope (no mail access) and live in google_tokens.
 -- ---------------------------------------------------------------------------
 create table if not exists public.calendar_accounts (
   camp_id uuid primary key references public.camps (id) on delete cascade,
   email text not null,
   calendar_id text not null default 'primary',
-  access_token text not null,
-  refresh_token text not null,
-  expires_at timestamptz not null,
   connected_by uuid references auth.users (id) on delete set null,
   last_synced_at timestamptz,
   created_at timestamptz not null default now(),
@@ -745,27 +758,18 @@ create table if not exists public.calendar_accounts (
 
 alter table public.calendar_accounts enable row level security;
 
--- Members read it and keep it fresh (token refresh and last_synced_at happen
--- whenever anyone saves a retreat group); only directors connect or remove it.
+-- Members see which calendar is connected; only directors remove it. Connecting
+-- and syncing are done by the server after it checks the person's role.
 drop policy if exists "Members manage their camp calendar account" on public.calendar_accounts;
+drop policy if exists "Members refresh their camp calendar account" on public.calendar_accounts;
+drop policy if exists "Directors connect a calendar" on public.calendar_accounts;
 drop policy if exists "Members read their camp calendar account" on public.calendar_accounts;
 create policy "Members read their camp calendar account" on public.calendar_accounts
   for select using (camp_id = public.user_camp_id());
-drop policy if exists "Members refresh their camp calendar account" on public.calendar_accounts;
-create policy "Members refresh their camp calendar account" on public.calendar_accounts
-  for update using (camp_id = public.user_camp_id())
-  with check (camp_id = public.user_camp_id());
-drop policy if exists "Directors connect a calendar" on public.calendar_accounts;
-create policy "Directors connect a calendar" on public.calendar_accounts
-  for insert with check (camp_id = public.user_camp_id() and public.is_camp_director());
 drop policy if exists "Directors disconnect a calendar" on public.calendar_accounts;
 create policy "Directors disconnect a calendar" on public.calendar_accounts
   for delete using (camp_id = public.user_camp_id() and public.is_camp_director());
-
--- Staff may only refresh tokens and the sync time, not repoint the account.
-revoke update on public.calendar_accounts from anon, authenticated;
-grant update (access_token, refresh_token, expires_at, last_synced_at, updated_at)
-  on public.calendar_accounts to authenticated;
+revoke insert, update on public.calendar_accounts from anon, authenticated;
 
 drop trigger if exists calendar_accounts_set_updated_at on public.calendar_accounts;
 create trigger calendar_accounts_set_updated_at
@@ -774,3 +778,257 @@ create trigger calendar_accounts_set_updated_at
 
 -- The calendar event a confirmed retreat group was written to.
 alter table public.retreat_groups add column if not exists google_event_id text;
+
+-- ---------------------------------------------------------------------------
+-- google_tokens: the keys to a camp's Gmail and Calendar. Row level security is
+-- on with no policies and every grant is removed, so only the server (service
+-- role) can read or write them. Removing a connection removes its keys.
+-- ---------------------------------------------------------------------------
+create table if not exists public.google_tokens (
+  camp_id uuid not null references public.camps (id) on delete cascade,
+  service text not null check (service in ('gmail', 'calendar')),
+  access_token text not null,
+  refresh_token text not null,
+  expires_at timestamptz not null,
+  updated_at timestamptz not null default now(),
+  primary key (camp_id, service)
+);
+alter table public.google_tokens enable row level security;
+revoke all on public.google_tokens from anon, authenticated;
+
+-- Databases made before this table kept the keys on the account rows.
+do $$
+declare s text;
+begin
+  foreach s in array array['gmail', 'calendar'] loop
+    if exists (select 1 from information_schema.columns where table_schema = 'public'
+               and table_name = s || '_accounts' and column_name = 'access_token') then
+      execute format('insert into public.google_tokens (camp_id, service, access_token, refresh_token, expires_at)
+        select camp_id, %L, access_token, refresh_token, expires_at from public.%I
+        on conflict (camp_id, service) do nothing', s, s || '_accounts');
+      execute format('alter table public.%I drop column access_token, drop column refresh_token, drop column expires_at',
+        s || '_accounts');
+    end if;
+  end loop;
+end $$;
+
+create or replace function public.forget_google_tokens()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.google_tokens where camp_id = old.camp_id and service = tg_argv[0];
+  return old;
+end;
+$$;
+drop trigger if exists gmail_accounts_forget_tokens on public.gmail_accounts;
+create trigger gmail_accounts_forget_tokens after delete on public.gmail_accounts
+  for each row execute procedure public.forget_google_tokens('gmail');
+drop trigger if exists calendar_accounts_forget_tokens on public.calendar_accounts;
+create trigger calendar_accounts_forget_tokens after delete on public.calendar_accounts
+  for each row execute procedure public.forget_google_tokens('calendar');
+
+-- ---------------------------------------------------------------------------
+-- Forwarded email: each camp has its own address. The mail provider posts what
+-- arrives there to /api/inbound/email. inbound_address is the part before the
+-- "@"; its random end keeps strangers from guessing it. Only the server sets it.
+-- Gmail asks for its forwarding request to be confirmed: that link is kept here
+-- until the director has used it.
+-- ---------------------------------------------------------------------------
+alter table public.camps add column if not exists inbound_address text;
+alter table public.camps add column if not exists forwarding_confirm_url text;
+alter table public.camps add column if not exists last_forwarded_at timestamptz;
+
+create or replace function public.new_inbound_address(camp_name text)
+returns text language sql volatile set search_path = public as $$
+  select coalesce(
+    nullif(trim(both '-' from left(regexp_replace(lower(coalesce(camp_name, '')), '[^a-z0-9]+', '-', 'g'), 30)), ''),
+    'camp') || '-' || left(replace(gen_random_uuid()::text, '-', ''), 10);
+$$;
+create or replace function public.set_inbound_address()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if new.inbound_address is null then
+    new.inbound_address := public.new_inbound_address(new.name);
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists camps_set_inbound_address on public.camps;
+create trigger camps_set_inbound_address before insert on public.camps
+  for each row execute procedure public.set_inbound_address();
+update public.camps set inbound_address = public.new_inbound_address(name) where inbound_address is null;
+create unique index if not exists camps_inbound_address_idx on public.camps (inbound_address);
+
+alter table public.email_drafts drop constraint if exists email_drafts_source_check;
+alter table public.email_drafts add constraint email_drafts_source_check
+  check (source in ('manual', 'gmail', 'forward'));
+-- The provider may deliver the same email twice; the second copy is ignored.
+alter table public.email_drafts add column if not exists inbound_message_id text;
+create unique index if not exists email_drafts_inbound_message_idx
+  on public.email_drafts (camp_id, inbound_message_id);
+
+-- ---------------------------------------------------------------------------
+-- Sensitive emails: which kinds of private detail kept an email away from the
+-- AI, who handles those topics at this camp, and how long to keep the text.
+-- ---------------------------------------------------------------------------
+alter table public.email_drafts add column if not exists sensitive_kinds text[];
+alter table public.email_drafts add column if not exists body_removed_at timestamptz;
+-- Why an email has no written reply: the AI allowance ran out ('limit'), the AI
+-- couldn't be reached ('failed'), or the camp's trial has ended ('paused').
+alter table public.email_drafts add column if not exists draft_problem text;
+alter table public.email_drafts drop constraint if exists email_drafts_draft_problem_check;
+alter table public.email_drafts add constraint email_drafts_draft_problem_check
+  check (draft_problem is null or draft_problem in ('limit', 'failed', 'paused'));
+
+alter table public.camps add column if not exists health_contact text;
+alter table public.camps add column if not exists dietary_contact text;
+alter table public.camps add column if not exists billing_contact text;
+alter table public.camps add column if not exists sensitive_retention_days int;
+alter table public.camps drop constraint if exists camps_contacts_check;
+alter table public.camps add constraint camps_contacts_check check (
+  length(coalesce(health_contact, '')) <= 500 and length(coalesce(dietary_contact, '')) <= 500
+  and length(coalesce(billing_contact, '')) <= 500);
+alter table public.camps drop constraint if exists camps_sensitive_retention_check;
+alter table public.camps add constraint camps_sensitive_retention_check
+  check (sensitive_retention_days is null or sensitive_retention_days between 1 and 365);
+grant update (health_contact, dietary_contact, billing_contact, sensitive_retention_days)
+  on public.camps to authenticated;
+-- Every director is shown this link, so only the server may set or clear it.
+-- (An earlier version of this file allowed directors to.)
+revoke update (forwarding_confirm_url) on public.camps from authenticated;
+
+-- An email marked private stays marked: staff may add to the marks (rewriting a
+-- reply checks the email again) but not remove them, or its text would never be
+-- cleared. Directors and the server may.
+create or replace function public.keep_private_marks()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if auth.uid() is null or public.is_camp_director() then return new; end if;
+  if tg_op = 'INSERT' then
+    new.body_removed_at := null;
+    return new;
+  end if;
+  new.body_removed_at := old.body_removed_at;
+  if old.sensitive_kinds is not null and not coalesce(new.sensitive_kinds @> old.sensitive_kinds, false) then
+    new.sensitive_kinds := (
+      select array_agg(distinct kind)
+      from unnest(old.sensitive_kinds || coalesce(new.sensitive_kinds, '{}')) as kind);
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists email_drafts_keep_private_marks on public.email_drafts;
+create trigger email_drafts_keep_private_marks before insert or update on public.email_drafts
+  for each row execute procedure public.keep_private_marks();
+
+-- Removes the text of sensitive emails once they're dealt with and the camp's
+-- chosen number of days has passed. The row stays, so counts and the approval
+-- record are still right. Runs daily, for one camp or (null) for all of them.
+create or replace function public.remove_old_sensitive_text(p_camp uuid default null)
+returns int language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  update public.email_drafts d
+     set original_email = '', ai_draft = null, edited_draft = null, subject = null, body_removed_at = now()
+    from public.camps c
+   where c.id = d.camp_id
+     and (p_camp is null or c.id = p_camp)
+     and c.sensitive_retention_days is not null
+     and d.sensitive_kinds is not null
+     and d.body_removed_at is null
+     and d.status <> 'pending'
+     and coalesce(d.resolved_at, d.updated_at) < now() - make_interval(days => c.sensitive_retention_days);
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Approval record: who approved each reply, when, and whether they changed it.
+-- The database fills these in itself, so nobody can approve in another
+-- person's name or back-date it.
+-- ---------------------------------------------------------------------------
+alter table public.email_drafts add column if not exists resolved_at timestamptz;
+alter table public.email_drafts add column if not exists approved_at timestamptz;
+alter table public.email_drafts add column if not exists approved_by uuid references auth.users (id) on delete set null;
+alter table public.email_drafts add column if not exists approved_by_name text;
+alter table public.email_drafts add column if not exists edited_before_approval boolean;
+
+create or replace function public.record_email_decision()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'UPDATE' and new.status = old.status then
+    -- Only the status changes the record. Losing the approver's login keeps the name.
+    new.resolved_at := old.resolved_at;
+    new.approved_at := old.approved_at;
+    if new.approved_by is not null then new.approved_by := old.approved_by; end if;
+    new.approved_by_name := old.approved_by_name;
+    new.edited_before_approval := old.edited_before_approval;
+  else
+    new.resolved_at := case when new.status = 'pending' then null else now() end;
+    if new.status = 'approved' then
+      new.approved_at := now();
+      new.approved_by := auth.uid();
+      new.approved_by_name := (select full_name from public.profiles where id = auth.uid());
+      new.edited_before_approval :=
+        regexp_replace(coalesce(new.edited_draft, ''), '\s+', ' ', 'g')
+        <> regexp_replace(coalesce(new.ai_draft, ''), '\s+', ' ', 'g');
+    else
+      new.approved_at := null;
+      new.approved_by := null;
+      new.approved_by_name := null;
+      new.edited_before_approval := null;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists email_drafts_record_decision on public.email_drafts;
+create trigger email_drafts_record_decision before insert or update on public.email_drafts
+  for each row execute procedure public.record_email_decision();
+
+-- ---------------------------------------------------------------------------
+-- ai_usage: how many replies the AI has written for each camp each day, so one
+-- camp can't run up the bill. Members can read their own camp's count; only the
+-- server can add to it.
+-- ---------------------------------------------------------------------------
+create table if not exists public.ai_usage (
+  camp_id uuid not null references public.camps (id) on delete cascade,
+  day date not null default current_date,
+  drafts int not null default 0,
+  primary key (camp_id, day)
+);
+alter table public.ai_usage enable row level security;
+drop policy if exists "Members read their camp AI usage" on public.ai_usage;
+create policy "Members read their camp AI usage" on public.ai_usage
+  for select using (camp_id = public.user_camp_id());
+revoke insert, update, delete on public.ai_usage from anon, authenticated;
+
+-- Counts one more AI reply for the camp, or returns false when it has used up
+-- today's or this month's allowance.
+create or replace function public.claim_ai_draft(p_camp uuid, p_daily int, p_monthly int)
+returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  perform pg_advisory_xact_lock(hashtext('ai:' || p_camp::text));
+  if coalesce((select drafts from public.ai_usage where camp_id = p_camp and day = current_date), 0) >= p_daily
+     or coalesce((select sum(drafts) from public.ai_usage
+                  where camp_id = p_camp and day >= date_trunc('month', current_date)::date), 0) >= p_monthly then
+    return false;
+  end if;
+  insert into public.ai_usage (camp_id, day, drafts) values (p_camp, current_date, 1)
+  on conflict (camp_id, day) do update set drafts = ai_usage.drafts + 1;
+  return true;
+end;
+$$;
+
+-- These run with raised rights, so signed-in users can't call them.
+revoke all on function public.claim_ai_draft(uuid, int, int) from public, anon, authenticated;
+revoke all on function public.remove_old_sensitive_text(uuid) from public, anon, authenticated;
+grant execute on function public.claim_ai_draft(uuid, int, int) to service_role;
+grant execute on function public.remove_old_sensitive_text(uuid) to service_role;
+
+-- ---------------------------------------------------------------------------
+-- TRUNCATE ignores row level security, so nobody signed in may hold it, on
+-- these tables or on any added later.
+-- ---------------------------------------------------------------------------
+revoke truncate, references, trigger on all tables in schema public from anon, authenticated;
+alter default privileges in schema public revoke truncate, references, trigger on tables from anon, authenticated;

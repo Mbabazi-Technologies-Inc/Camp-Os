@@ -20,8 +20,8 @@ export default async function KnowledgeImportPage() {
     <div>
       <BackLink href="/knowledge-base" label="Camp answers" />
       <PageHeader
-        title="Bring in answers from your website"
-        description="Your website may already answer what parents ask. Bring those answers in, check them, and replies will use them."
+        title="Bring in answers you already have"
+        description="Your website or parent handbook may already answer what parents ask. Bring those answers in, check them, and replies will use them."
       />
       {role !== "director" ? (
         <Card className="p-5 md:p-8">

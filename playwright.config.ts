@@ -8,6 +8,9 @@ const RENAME_PORT = 3101;
 // Must match tests/e2e/rename.spec.ts.
 const RENAMED_PRODUCT = "TestName";
 
+// Hidden "._" files macOS leaves next to real ones on external drives.
+const SIDECAR = /\/\._/;
+
 const DEMO_ENV = {
   NEXT_PUBLIC_SUPABASE_URL: "",
   NEXT_PUBLIC_SUPABASE_ANON_KEY: "",
@@ -35,7 +38,7 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      testIgnore: /rename\.spec\.ts/,
+      testIgnore: [/rename\.spec\.ts/, SIDECAR],
       use: {
         ...devices["Desktop Chrome"],
         // Set PW_CHANNEL=chrome to use an installed Google Chrome instead of
@@ -45,7 +48,7 @@ export default defineConfig({
     },
     {
       name: "mobile",
-      testIgnore: /rename\.spec\.ts/,
+      testIgnore: [/rename\.spec\.ts/, SIDECAR],
       use: { ...devices["Pixel 7"], ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}) },
     },
     // A second build with NEXT_PUBLIC_PRODUCT_NAME set proves the product
@@ -53,6 +56,7 @@ export default defineConfig({
     {
       name: "rename",
       testMatch: /rename\.spec\.ts/,
+      testIgnore: SIDECAR,
       use: {
         ...devices["Desktop Chrome"],
         baseURL: `http://127.0.0.1:${RENAME_PORT}`,

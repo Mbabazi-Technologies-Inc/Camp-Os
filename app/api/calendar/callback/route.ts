@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireWritableCamp } from "@/lib/auth";
+import { saveConnection } from "@/lib/google-tokens";
 import { brand } from "@/lib/brand";
 import { exchangeCodeForTokens } from "@/lib/google";
 import { getCalendarAddress } from "@/lib/calendar";
@@ -36,22 +37,9 @@ export async function GET(request: NextRequest) {
     }
 
     const email = await getCalendarAddress(tokens.access_token);
-    const expiresAt = new Date(Date.now() + tokens.expires_in * 1000).toISOString();
-
-    // Replace any earlier connection (members may only refresh tokens, so a
-    // reconnect is a delete + insert, both director-only).
-    await supabase.from("calendar_accounts").delete().eq("camp_id", campId);
+    await saveConnection("calendar", campId, userId, email, { ...tokens, refresh_token: tokens.refresh_token });
+    // Bookings point at events on the old calendar, which we can no longer reach.
     await supabase.from("retreat_groups").update({ google_event_id: null }).eq("camp_id", campId);
-    const { error } = await supabase.from("calendar_accounts").insert({
-      camp_id: campId,
-      email,
-      calendar_id: "primary",
-      access_token: tokens.access_token,
-      refresh_token: tokens.refresh_token,
-      expires_at: expiresAt,
-      connected_by: userId,
-    });
-    if (error) return fail("Couldn't save the calendar connection. Please try again.");
 
     const response = NextResponse.redirect(
       new URL(

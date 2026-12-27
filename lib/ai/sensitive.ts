@@ -816,8 +816,15 @@ export function sensitiveSummary(kinds: SensitiveKind[]): string {
  * A fixed holding note the director can edit. It is written by code, not the
  * model, and repeats nothing from the parent's email.
  */
-export const SENSITIVE_HOLDING_DRAFT = `Hello,
+export function holdingDraft(contacts: string[] = []): string {
+  return [
+    "Hello,",
+    "Thank you for your message. The camp director has received it and will follow up with you personally.",
+    contacts.length > 0 ? `You can also reach the right person directly:\n${contacts.join("\n")}` : null,
+    "The Camp Office",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
 
-Thank you for your message. The camp director has received it and will follow up with you personally.
-
-The Camp Office`;
+export const SENSITIVE_HOLDING_DRAFT = holdingDraft();

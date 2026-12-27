@@ -70,14 +70,14 @@ export default async function GuardianDetailPage({
                 {campers.map((c) => (
                   <li key={c.id}>
                     <Link href={`/people/campers/${c.id}`} className="group flex items-center gap-3 py-2.5">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-forest-soft text-xs font-semibold text-forest">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-forest-soft text-[15px] font-semibold text-forest">
                         {initials(`${c.first_name} ${c.last_name}`)}
                       </span>
                       <span className="min-w-0">
                         <span className="block truncate font-medium text-foreground group-hover:text-primary">
                           {c.first_name} {c.last_name}
                         </span>
-                        <span className="block text-xs text-muted">
+                        <span className="block text-[15px] text-muted">
                           {[c.cabin, c.age != null ? `Age ${c.age}` : null].filter(Boolean).join(" · ") || "No cabin yet"}
                         </span>
                       </span>
@@ -86,7 +86,7 @@ export default async function GuardianDetailPage({
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-muted">No campers linked yet. Link one from the camper&apos;s page.</p>
+              <p className="text-muted">No campers linked yet. Link one from the camper&apos;s page.</p>
             )}
           </SectionCard>
         }

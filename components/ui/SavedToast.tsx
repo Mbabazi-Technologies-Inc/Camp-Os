@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { CheckCircle2, X } from "lucide-react";
 
 // Shows the `?saved=` confirmation that actions add to their redirects (see
@@ -9,7 +9,6 @@ import { CheckCircle2, X } from "lucide-react";
 export function SavedToast() {
   const params = useSearchParams();
   const pathname = usePathname();
-  const router = useRouter();
   const saved = params.get("saved");
   const [message, setMessage] = useState<string | null>(null);
   const [seen, setSeen] = useState<string | null>(null);
@@ -25,8 +24,10 @@ export function SavedToast() {
     if (!saved) return;
     const rest = new URLSearchParams(params);
     rest.delete("saved");
-    router.replace(rest.size ? `${pathname}?${rest}` : pathname, { scroll: false });
-  }, [saved, params, pathname, router]);
+    // Only the address changes. Loading the page again here could cancel a tap
+    // made in the meantime.
+    window.history.replaceState(null, "", rest.size ? `${pathname}?${rest}` : pathname);
+  }, [saved, params, pathname]);
 
   useEffect(() => {
     if (!message) return;

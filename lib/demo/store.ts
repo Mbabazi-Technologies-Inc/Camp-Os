@@ -214,12 +214,35 @@ const COLUMN_DEFAULTS: Record<string, DemoRow> = {
     group_enquiry: null,
     retreat_group_id: null,
     status: "pending",
+    inbound_message_id: null,
+    sensitive_kinds: null,
+    body_removed_at: null,
+    draft_problem: null,
+    resolved_at: null,
+    approved_at: null,
+    approved_by: null,
+    approved_by_name: null,
+    edited_before_approval: null,
   },
   gmail_accounts: { last_synced_at: null, connected_by: null },
   channels: { kind: "standing", description: null, retreat_group_id: null, members: null, pinned_message_id: null, archived: false, created_by: null },
   message_reactions: { user_name: null },
   messages: { author_id: null, author_name: null, kind: "user", task_id: null, parent_id: null },
 };
+
+// What the database's record_email_decision trigger does, for the demo.
+function recordEmailDecision(row: DemoRow, before: unknown, now: string) {
+  if (row.status === before) return;
+  const approved = row.status === "approved";
+  const plain = (value: unknown) => String(value ?? "").replace(/\s+/g, " ");
+  Object.assign(row, {
+    resolved_at: row.status === "pending" ? null : now,
+    approved_at: approved ? now : null,
+    approved_by: approved ? row.approved_by : null,
+    approved_by_name: approved ? row.approved_by_name : null,
+    edited_before_approval: approved ? plain(row.edited_draft) !== plain(row.ai_draft) : null,
+  });
+}
 
 export class DemoQuery implements PromiseLike<DemoResult> {
   private comparisons: Comparison[] = [];
@@ -378,7 +401,9 @@ export class DemoQuery implements PromiseLike<DemoResult> {
       case "update": {
         const updated = this.matching();
         for (const row of updated) {
+          const before = row.status;
           Object.assign(row, this.pending.patch, { updated_at: now });
+          if (this.table === "email_drafts") recordEmailDecision(row, before, now);
         }
         const payload = this.singleMode === "none" ? updated : updated[0] ?? null;
         return { data: payload as DemoRow[], error: null };

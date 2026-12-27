@@ -14,7 +14,7 @@ async function startDemo(page: import("@playwright/test").Page) {
 test("demo: import a FAQ page, review it, save it", async ({ page }, testInfo) => {
   await startDemo(page);
   await page.goto("/knowledge-base");
-  await page.getByRole("link", { name: /Bring in from our website/ }).click();
+  await page.getByRole("link", { name: /Bring in answers/ }).click();
   await expect(page).toHaveURL(/\/knowledge-base\/import$/);
 
   const started = Date.now();
