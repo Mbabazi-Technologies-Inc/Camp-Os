@@ -829,3 +829,46 @@ test("menu lines: a list a question or colon leads into still stays before the f
   const afterSentence = readPastedText(["Medication", HEADED_TOPICS[7][1], ...items, ...FOOTER].join("\n"));
   assert.deepEqual(afterSentence.skippedMenuLines, [...items, ...FOOTER]);
 });
+
+test("menu lines: a photo row whose alt texts paste glued on one line is skipped (#58, Research 27 Dec)", () => {
+  const before = "Campers swim only when a lifeguard is on the dock, and every cabin has a swim buddy.";
+  const after = "Swim tests take place on the first afternoon, so pack a swimsuit in the day bag.";
+  const glued = [
+    "Campers at the waterfrontCampers at the waterfront",
+    "PlaceholderPlaceholderPlaceholderPlaceholderPlaceholder",
+    "ImageImageImageImage",
+    "Lakeside cabins at dusk Lakeside cabins at dusk Lakeside cabins at dusk",
+  ];
+  for (const row of glued) {
+    const text = ["Health Centre", "A nurse is on site every week.", "Swimming", before, row, after].join("\n");
+    const read = readPastedText(text);
+    assert.deepEqual(read.skippedMenuLines, [row], row);
+    assert.deepEqual(read.entries.map((e) => e.title), ["Health Centre", "Swimming"], row);
+    assert.equal(read.entries[1].content, `${before}\n${after}`, row);
+    // "Keep menu lines" still turns the filter off.
+    assert.deepEqual(readPastedText(text, { keepMenuLines: true }).skippedMenuLines, [], row);
+  }
+  // A lone "Placeholder", "Image" or "Photo", any case, is always skipped.
+  for (const word of ["Placeholder", "placeholder", "IMAGE", "photo"]) {
+    assert.deepEqual(stripMenuLines(["Swimming", before, word, after]).skipped, [word]);
+  }
+});
+
+test("menu lines: repeated words that are real text stay (#58)", () => {
+  const keep = [
+    "Walla Walla", // two copies with a space: a place name, not a photo row
+    "Bye Bye", // phrase too short
+    "Go! Go! Go!", // ends in punctuation
+    "Swim Week", // not a repeat
+    "Image gallery and photo policy",
+    "Campers at the waterfront swim at the waterfront",
+  ];
+  for (const line of keep) {
+    assert.deepEqual(stripMenuLines(["Swimming", "Every cabin swims each morning.", line, "Lifeguards watch every swim."]).skipped, [], line);
+  }
+  // A very long repeated line is left alone (and checked quickly).
+  const long = "x".repeat(700);
+  const started = Date.now();
+  assert.deepEqual(stripMenuLines(["Swimming", "Every cabin swims each morning.", long]).skipped, []);
+  assert.ok(Date.now() - started < 200);
+});

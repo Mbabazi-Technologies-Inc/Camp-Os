@@ -709,13 +709,39 @@ const MAX_FILE_NAME_CHARS = 80;
  * Lines that are never content, whatever follows them (Research 26 Dec): a
  * "Back to Top" link between FAQ questions (Medeba repeats it 4 times), a
  * link callout ending "(opens in a new tab)" (Mini-Yo-We's medication PDF),
- * and image placeholders ("Photo", "image 3", "cabin.jpg").
+ * image placeholders ("Photo", "image 3", "Placeholder", "cabin.jpg"), and
+ * a photo row whose alt texts paste glued on one line (isGluedRepeat).
  */
 const isAlwaysSkipped = (line: string) =>
   /^(back to( the)? top|return to top|scroll to top|top)$/i.test(line.replace(/[\s\u2191^\u25b2\u2b06»›>|]+$/u, "")) ||
   /\((opens|open) in (a )?new (tab|window)\)$/i.test(line) ||
-  /^(image|photo|picture|photograph|img|gallery image)( \d+)?$/i.test(line) ||
-  (line.length < MAX_FILE_NAME_CHARS && /^[\w.-]+\.(jpe?g|png|gif|webp|svg|avif)$/i.test(line));
+  /^(image|photo|picture|photograph|img|gallery image|placeholder)( \d+)?$/i.test(line) ||
+  (line.length < MAX_FILE_NAME_CHARS && /^[\w.-]+\.(jpe?g|png|gif|webp|svg|avif)$/i.test(line)) ||
+  isGluedRepeat(line);
+
+/** A glued photo row repeats a phrase of this many characters at most... */
+const MAX_ALT_TEXT_CHARS = 60;
+/** ...at least this many, so "Bye Bye" or "Ha ha" stays... */
+const MIN_ALT_TEXT_CHARS = 5;
+/** ...and is this long at most, which keeps the backreference check cheap. */
+const MAX_GLUED_ROW_CHARS = 600;
+
+/**
+ * Images side by side in one line copy as their alt texts with nothing
+ * between (Research 27 Dec, Chromium): "Campers at the waterfrontCampers at
+ * the waterfront", "ImageImageImageImage". A line that is one short phrase
+ * repeated, exactly and in the same case, with nothing between, is that,
+ * never an answer. With spaces between, it takes 3 copies, so a place name
+ * like "Walla Walla" stays. A phrase ending in sentence punctuation is left
+ * alone ("Go! Go! Go!").
+ */
+function isGluedRepeat(line: string): boolean {
+  if (line.length > MAX_GLUED_ROW_CHARS) return false;
+  const phrase = `(.{${MIN_ALT_TEXT_CHARS},${MAX_ALT_TEXT_CHARS}}?)`;
+  const match =
+    new RegExp(`^${phrase}\\1+$`, "su").exec(line) ?? new RegExp(`^${phrase}(?:\\s+\\1){2,}$`, "su").exec(line);
+  return match !== null && !/[.?!:;,]["')\]]*$/.test(match[1].trim());
+}
 
 /** Menu items are shorter than this. */
 const MAX_MENU_LINE_CHARS = 30;
@@ -771,8 +797,9 @@ const isSentence = (line: string) => line.length >= 40 || /[.?!]["')\]]*$/.test(
  * 3. A stoplist line anywhere ("Menu", "Contact") is skipped, unless a
  *    sentence follows it, when it is a heading ("Menu" before the meals).
  * 4. Some lines are skipped anywhere, whatever follows (isAlwaysSkipped):
- *    "Back to Top", "(opens in a new tab)" callouts, image placeholders. So
- *    is a row of 3 or more identical short lines (a photo row's alt text).
+ *    "Back to Top", "(opens in a new tab)" callouts, image placeholders, and
+ *    a photo row's alt texts glued on one line. So is a row of 3 or more
+ *    identical short lines (a photo row's alt text, one image per line).
  */
 export function stripMenuLines(rawLines: string[]): { kept: string[]; skipped: string[] } {
   const lines = rawLines.map(cleanPastedLine).filter(Boolean);
