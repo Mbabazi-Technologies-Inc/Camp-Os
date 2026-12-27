@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { createClient } from "@/lib/supabase/server";
+import { requireCamp } from "@/lib/auth";
 import { createKnowledgeEntry, addStarterPack } from "./actions";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { LinkButton } from "@/components/ui/Button";
 import { AddPanel } from "@/components/ui/AddPanel";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -15,7 +16,8 @@ export const metadata: Metadata = { title: "Camp answers" };
 export const dynamic = "force-dynamic";
 
 export default async function KnowledgeBasePage() {
-  const supabase = await createClient();
+  const { supabase, role } = await requireCamp();
+  const isDirector = role === "director";
   const { data: entries } = await supabase
     .from("knowledge_base")
     .select("*")
@@ -26,6 +28,7 @@ export default async function KnowledgeBasePage() {
       <PageHeader
         title="What your camp tells parents"
         description="Replies are only written from what's here. Change an answer once and every new reply uses it."
+        action={isDirector ? <LinkButton href="/knowledge-base/import" variant="secondary" size="lg">Bring in from our website</LinkButton> : undefined}
       />
 
       <AddPanel label="Add an answer">
@@ -66,7 +69,7 @@ export default async function KnowledgeBasePage() {
         <Card>
           <EmptyState
             title="Nothing here yet"
-            description="Start with 10 common answers (pickup, packing, medication, refunds) and change them to match your camp, or add your own above."
+            description="Bring in the answers from your website, or start with 10 common ones and change them to match your camp."
             action={
               <form action={addStarterPack}>
                 <SubmitButton pendingText="Adding..." variant="main" size="lg">Start with common answers</SubmitButton>

@@ -138,7 +138,7 @@ function newId(table: string): string {
 // missing fields the app filters on (a new task with no `status` would never
 // appear in the open list).
 const COLUMN_DEFAULTS: Record<string, DemoRow> = {
-  camps: { name: "My Camp" },
+  camps: { name: "My Camp", registration_portal_url: null },
   profiles: { role: "director", full_name: null, camp_id: null },
   camp_invites: { role: "staff", accepted_at: null, invited_by: null },
   tasks: {

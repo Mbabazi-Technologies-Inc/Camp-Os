@@ -79,6 +79,11 @@ begin
   get diagnostics n = row_count;
   if n <> 0 then raise exception 'director A renamed camp B'; end if;
 
+  update public.camps set registration_portal_url = 'https://evil.example.com'
+  where id = (select camp_b from public._ids);
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'director A set camp B''s registration portal'; end if;
+
   -- Moving a row from camp A into camp B is rejected.
   begin
     update public.campers set camp_id = (select camp_b from public._ids) where first_name = 'Al';
@@ -127,6 +132,11 @@ begin
   update public.camps set name = 'renamed by staff';
   get diagnostics n = row_count;
   if n <> 0 then raise exception 'staff renamed the camp'; end if;
+
+  -- Staff cannot change the registration portal link.
+  update public.camps set registration_portal_url = 'https://phish.example.com';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'staff changed the registration portal link'; end if;
 end $$;
 commit;
 
@@ -171,6 +181,19 @@ begin
   update public.camps set name = 'Camp A renamed' where id = (select camp_a from public._ids);
   get diagnostics n = row_count;
   if n <> 1 then raise exception 'director A could not rename their own camp'; end if;
+
+  -- The registration portal link can be set to an http(s) URL and cleared.
+  update public.camps set registration_portal_url = 'https://campa.campbrainregistration.com'
+  where id = (select camp_a from public._ids);
+  get diagnostics n = row_count;
+  if n <> 1 then raise exception 'director A could not set their registration portal'; end if;
+  begin
+    update public.camps set registration_portal_url = 'javascript:alert(1)'
+    where id = (select camp_a from public._ids);
+    raise exception 'a non-http registration portal link was accepted';
+  exception when check_violation then null;
+  end;
+  update public.camps set registration_portal_url = null where id = (select camp_a from public._ids);
 
   begin
     update public.camps set subscription_status = 'active'

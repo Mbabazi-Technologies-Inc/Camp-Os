@@ -1,10 +1,5 @@
 import type { CalendarEvent } from "@/lib/calendar";
-
-function isoDate(offsetDays: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + offsetDays);
-  return d.toISOString().slice(0, 10);
-}
+import { campISODate } from "@/lib/dates";
 
 function at(offsetDays: number, hour: number, minutes = 0): string {
   const d = new Date();
@@ -39,8 +34,9 @@ export function demoCalendarEvents(): CalendarEvent[] {
       id: "demo-event-3",
       summary: "Grace Fellowship youth retreat",
       location: "Lodge and chapel",
-      start: isoDate(16),
-      end: isoDate(19),
+      // Same stay as demo-group-1 in seed.ts; an all-day event ends the day after.
+      start: campISODate(4),
+      end: campISODate(7),
       allDay: true,
       htmlLink: null,
     },

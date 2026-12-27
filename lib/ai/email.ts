@@ -11,6 +11,7 @@ import {
   sensitiveSummary,
   type SensitiveKind,
 } from "./sensitive";
+import { portalPromptLine } from "@/lib/registration-portal";
 import type { EmailCategory, EmailUrgency } from "@/lib/supabase/database.types";
 
 export interface KnowledgeSnippet {
@@ -140,6 +141,8 @@ export async function analyzeAndDraftEmail(input: {
   subject?: string | null;
   knowledgeBase: KnowledgeSnippet[];
   instructions?: string;
+  /** The camp's registration portal (e.g. CampBrain); drafts point form, payment and account questions to it. */
+  registrationPortalUrl?: string | null;
 }): Promise<EmailAnalysis> {
   // Sensitive-content guard, tier 1: a family's own medical, payment and
   // incident details never go to the model. The director handles these
@@ -172,6 +175,7 @@ export async function analyzeAndDraftEmail(input: {
   const userMessage = [
     `TODAY'S DATE: ${today}`,
     `CAMP KNOWLEDGE BASE:\n${knowledge.text}`,
+    input.registrationPortalUrl ? portalPromptLine(input.registrationPortalUrl) : null,
     input.senderName ? `SENDER NAME: ${input.senderName}` : null,
     input.subject ? `SUBJECT: ${input.subject}` : null,
     `INCOMING EMAIL:\n${input.originalEmail.slice(0, 15000)}`,

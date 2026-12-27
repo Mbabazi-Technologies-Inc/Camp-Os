@@ -8,6 +8,7 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { DEMO_COOKIE, DEMO_VIEW_AS_COOKIE } from "@/lib/demo/client";
 import { resetDemoData } from "@/lib/demo/store";
 import { field } from "@/lib/form";
+import { SETUP_DISMISS_COOKIE } from "@/lib/setup-checklist";
 import { withSaved } from "@/lib/saved";
 
 // Without a database the app runs on sample data; this cookie stands in for
@@ -125,7 +126,9 @@ export async function setDemoViewAs(formData: FormData) {
 export async function restartDemo() {
   if (isSupabaseConfigured()) return;
   resetDemoData();
-  (await cookies()).delete(DEMO_VIEW_AS_COOKIE);
+  const jar = await cookies();
+  jar.delete(DEMO_VIEW_AS_COOKIE);
+  jar.delete(SETUP_DISMISS_COOKIE);
   revalidatePath("/", "layout");
   redirect(withSaved("/dashboard", "The demo is back to the start"));
 }
