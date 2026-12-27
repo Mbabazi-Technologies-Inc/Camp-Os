@@ -1,3 +1,4 @@
+import { SENSITIVE_HOLDING_DRAFT, sensitiveSummary } from "@/lib/ai/sensitive";
 import { campISODate } from "@/lib/dates";
 // Sample data for a made-up camp, used when the app runs without a database, so the
 // whole product can be explored before any keys exist.
@@ -10,6 +11,22 @@ function isoDate(offsetDays: number): string {
 function daysUntilFriday(): number {
   return (5 - new Date(isoDate(0) + "T00:00:00").getDay() + 7) % 7;
 }
+
+/** Days until a Friday at least eight weeks away, in the season the lodge takes groups. */
+function rentalFriday(): number {
+  let days = 56 + ((5 - new Date(isoDate(56) + "T00:00:00").getDay() + 7) % 7);
+  while (["06", "07", "08"].includes(isoDate(days).slice(5, 7))) days += 7;
+  return days;
+}
+
+function rentalReply(): string {
+  const from = longDay(isoDate(rentalFriday()));
+  const to = longDay(isoDate(rentalFriday() + 2));
+  return `Hi Tanya,\n\nThank you for thinking of us. A weekend at the lodge is $95 per person, which covers two nights and five meals.\n\nI've noted 45 people from ${from} to ${to}. I'll check the calendar and confirm whether those dates are open.\n\nWarmly,\nThe Camp Office\nSample Pines Camp`;
+}
+
+const longDay = (iso: string) =>
+  new Date(iso + "T00:00:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
 
 function isoTime(offsetMinutes: number): string {
   return new Date(Date.now() + offsetMinutes * 60_000).toISOString();
@@ -814,6 +831,61 @@ export function buildSeed(): Record<string, DemoRow[]> {
 
     email_drafts: [
       {
+        id: "demo-email-5",
+        camp_id: DEMO_CAMP_ID,
+        original_email:
+          `Hello,\n\nWe'd love to bring our youth group to your lodge from ${longDay(isoDate(rentalFriday()))} to ${longDay(isoDate(rentalFriday() + 2))}. There would be about 45 of us. What does a weekend cost, and what's included?\n\nThank you,\nTanya Brooks\nNorthgate Community Church`,
+        sender_name: "Tanya Brooks",
+        sender_email: "tanya@northgatechurch.example.com",
+        subject: "Youth retreat weekend",
+        source: "manual",
+        gmail_message_id: null,
+        gmail_thread_id: null,
+        category: "general",
+        urgency: "medium",
+        ai_summary: "Tanya wants to bring 45 people for a weekend.",
+        ai_draft: rentalReply(),
+        edited_draft: rentalReply(),
+        suggested_task_title: null,
+        suggested_task_due: null,
+        suggested_task_accepted: false,
+        ai_sources: [{ id: "demo-kb-12", title: "Lodge rentals and group bookings" }],
+        group_enquiry: {
+          group_name: "Northgate Community Church youth",
+          arrival_date: isoDate(rentalFriday()),
+          departure_date: isoDate(rentalFriday() + 2),
+          headcount: 45,
+        },
+        retreat_group_id: null,
+        status: "pending",
+        created_at: isoTime(-6),
+        updated_at: isoTime(-6),
+      },
+      {
+        id: "demo-email-6",
+        camp_id: DEMO_CAMP_ID,
+        original_email:
+          "Hi,\n\nMy daughter Lucy has a peanut allergy and carries an EpiPen. What do you need from us before she comes?\n\nThanks,\nAnn Wu",
+        sender_name: "Ann Wu",
+        sender_email: "ann.wu@example.com",
+        subject: "Peanut allergy",
+        source: "manual",
+        gmail_message_id: null,
+        gmail_thread_id: null,
+        category: "medical",
+        urgency: "high",
+        ai_summary: sensitiveSummary(["medical"]),
+        ai_draft: SENSITIVE_HOLDING_DRAFT,
+        edited_draft: SENSITIVE_HOLDING_DRAFT,
+        suggested_task_title: "Reply personally to Ann Wu (sensitive email)",
+        suggested_task_due: null,
+        suggested_task_accepted: false,
+        ai_sources: null,
+        status: "pending",
+        created_at: isoTime(-40),
+        updated_at: isoTime(-40),
+      },
+      {
         id: "demo-email-1",
         camp_id: DEMO_CAMP_ID,
         original_email:
@@ -826,7 +898,7 @@ export function buildSeed(): Record<string, DemoRow[]> {
         gmail_thread_id: null,
         category: "pickup",
         urgency: "high",
-        ai_summary: "Asking to pick Maya up at 3pm this Friday for a dentist appointment.",
+        ai_summary: "Jordan is asking to pick Maya up at 3 on Friday.",
         ai_draft:
           "Hi Jordan,\n\nThat's no problem at all - a 3pm pickup on Friday works. Please come to the camp office to sign Maya out, and allow about ten minutes for us to bring her up from her afternoon activity.\n\nOne small thing: we do need the request to come from the email address we have on file, which this is, so you're all set.\n\nSee you Friday,\nThe Camp Office\nSample Pines Camp",
         edited_draft:
@@ -834,6 +906,7 @@ export function buildSeed(): Record<string, DemoRow[]> {
         suggested_task_title: "Tell Cabin 4 about Maya's 3pm Friday pickup",
         suggested_task_due: isoDate(daysUntilFriday()),
         suggested_task_accepted: false,
+        ai_sources: [{ id: "demo-kb-2", title: "Early pickup procedure" }],
         status: "pending",
         created_at: isoTime(-12),
         updated_at: isoTime(-12),
@@ -851,7 +924,7 @@ export function buildSeed(): Record<string, DemoRow[]> {
         gmail_thread_id: null,
         category: "logistics",
         urgency: "low",
-        ai_summary: "Wants the overnight trip packing list for Eli.",
+        ai_summary: "Sam wants the packing list for the overnight trip.",
         ai_draft:
           "Hi Sam,\n\nHappy to help. For the overnight trip Eli will need a sleeping bag, pillow, flashlight, toiletries, two changes of clothes, a warm layer for the evening, a rain jacket, and closed-toe shoes.\n\nIf Eli takes any medication, please hand it to our camp nurse in its original container rather than packing it. And we do ask that electronics stay home - labelling everything with his name saves a lot of lost-and-found.\n\nWarmly,\nThe Camp Office\nSample Pines Camp",
         edited_draft:
@@ -859,6 +932,7 @@ export function buildSeed(): Record<string, DemoRow[]> {
         suggested_task_title: null,
         suggested_task_due: null,
         suggested_task_accepted: false,
+        ai_sources: [{ id: "demo-kb-3", title: "Overnight trip packing list" }],
         status: "pending",
         created_at: isoTime(-95),
         updated_at: isoTime(-95),
@@ -877,7 +951,7 @@ export function buildSeed(): Record<string, DemoRow[]> {
         category: "general",
         urgency: "medium",
         ai_summary:
-          "Asking about the older-camper leadership program and next summer's availability.",
+          "Renee is asking about the leadership program for older campers.",
         ai_draft:
           "Hi Renee,\n\nThank you for asking - it's lovely to hear Ama is interested.\n\nI don't have the leadership program details in front of me in a form I can quote accurately, so rather than guess at dates or spaces I'll confirm with our program director and come back to you this week with the specifics.\n\nWarmly,\nThe Camp Office\nSample Pines Camp",
         edited_draft:
@@ -885,6 +959,7 @@ export function buildSeed(): Record<string, DemoRow[]> {
         suggested_task_title: "Get leadership program details from Dana for Renee Osei",
         suggested_task_due: isoDate(2),
         suggested_task_accepted: false,
+        ai_sources: [],
         status: "pending",
         created_at: isoTime(-60 * 26),
         updated_at: isoTime(-60 * 26),
@@ -902,7 +977,7 @@ export function buildSeed(): Record<string, DemoRow[]> {
         gmail_thread_id: null,
         category: "logistics",
         urgency: "medium",
-        ai_summary: "Asking where the Sunday bus departs from.",
+        ai_summary: "Sam is asking where the Sunday bus leaves from.",
         ai_draft: "",
         edited_draft:
           "Hi Sam,\n\nThe bus leaves from the church parking lot at 2:00 PM on Sunday - please arrive about fifteen minutes early so we can check everyone in.\n\nSee you then,\nThe Camp Office",

@@ -1,48 +1,29 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CheckCircle2, Circle, Plus } from "lucide-react";
 import { requireCamp } from "@/lib/auth";
-import { isSupabaseConfigured } from "@/lib/env";
-import { canSee, getChannelList } from "@/lib/chat";
-import { SectionHeading } from "@/components/ui/SectionHeading";
-import { HomeHero, type HeroChip, type HeroNext, type HeroStat } from "@/components/home/HomeHero";
+import { canSee } from "@/lib/chat";
 import { acknowledge } from "@/app/(app)/chat/actions";
 import { campTimeNow, ensureRoutineTasks, getMyStaff, myTasksFilter } from "@/lib/routines";
 import { createTask } from "@/app/(app)/tasks/actions";
 import { addStarterPack } from "@/app/(app)/knowledge-base/actions";
-import { todayISODate, tomorrowISODate, formatRelativeTime, campISODate } from "@/lib/dates";
-import { seasonFor, SEASON_LABELS } from "@/lib/season";
+import { todayISODate, tomorrowISODate, formatRelativeTime, campISODate, formatDateRange, CAMP_TIME_ZONE } from "@/lib/dates";
 import { GroupRow } from "@/components/groups/GroupRow";
 import { getAgenda, formatEventWhen } from "@/lib/agenda";
+import { isPersonalEmail } from "@/lib/email-heading";
+import { EmailRow } from "@/components/email/EmailRow";
 import { Card } from "@/components/ui/Card";
-import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { LinkButton } from "@/components/ui/Button";
+import { SectionHeading } from "@/components/ui/SectionHeading";
 import { Input, Select } from "@/components/ui/Field";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { TaskItem } from "@/components/tasks/TaskItem";
-import { EMAIL_URGENCY_LABELS, EMAIL_URGENCY_STYLES } from "@/lib/labels";
-import {
-  Mail,
-  ListTodo,
-  Plus,
-  CheckCircle2,
-  Circle,
-  Trees,
-  Megaphone,
-  MessageSquare,
-  AtSign,
-  CalendarDays,
-} from "lucide-react";
 import { brand } from "@/lib/brand";
 
 export const metadata: Metadata = { title: "Today" };
 
 export const dynamic = "force-dynamic";
-
-function isoDaysFromToday(days: number) {
-  return campISODate(days);
-}
-
 
 function greetingForHour(hour: number) {
   if (hour < 12) return "Good morning";
@@ -50,9 +31,8 @@ function greetingForHour(hour: number) {
   return "Good evening";
 }
 
-export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ hour?: string }> }) {
+export default async function DashboardPage() {
   const { supabase, campId, fullName, role, userId } = await requireCamp();
-  const { hour: previewHour } = await searchParams;
 
   const today = todayISODate();
   const tomorrow = tomorrowISODate();
@@ -64,14 +44,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const [
     { data: camp },
     { data: priorityTasks },
-    { count: openTaskCount },
-    { count: overdueCount },
     { data: pendingEmails },
-    { count: pendingEmailCount },
-    { count: urgentEmailCount },
     { count: kbCount },
     { count: emailEverCount },
-    { data: gmailAccount },
     { data: retreatGroups },
     { data: teamToday },
     { data: teamOverdue },
@@ -87,36 +62,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       .order("priority", { ascending: false })
       .limit(40),
     supabase
-      .from("tasks")
-      .select("id", { count: "exact", head: true })
-      .eq("camp_id", campId)
-      .eq("status", "open")
-      .or(mineFilter),
-    supabase
-      .from("tasks")
-      .select("id", { count: "exact", head: true })
-      .eq("camp_id", campId)
-      .eq("status", "open")
-      .or(mineFilter)
-      .lt("due_date", today),
-    supabase
       .from("email_drafts")
       .select("*")
       .eq("camp_id", campId)
       .eq("status", "pending")
-      .order("created_at", { ascending: false })
-      .limit(5),
-    supabase
-      .from("email_drafts")
-      .select("id", { count: "exact", head: true })
-      .eq("camp_id", campId)
-      .eq("status", "pending"),
-    supabase
-      .from("email_drafts")
-      .select("id", { count: "exact", head: true })
-      .eq("camp_id", campId)
-      .eq("status", "pending")
-      .in("urgency", ["high", "urgent"]),
+      .order("created_at", { ascending: false }),
     supabase
       .from("knowledge_base")
       .select("id", { count: "exact", head: true })
@@ -125,7 +75,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       .from("email_drafts")
       .select("id", { count: "exact", head: true })
       .eq("camp_id", campId),
-    supabase.from("gmail_accounts").select("email").eq("camp_id", campId).maybeSingle(),
     supabase
       .from("retreat_groups")
       .select("*")
@@ -187,7 +136,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   });
 
   // Due today, overdue, or undated: what needs you now.
-  const dueNow = (priorityTasks ?? []).filter((t) => !t.due_date || t.due_date <= today).slice(0, 8);
+  const dueNow = (priorityTasks ?? []).filter((t) => !t.due_date || t.due_date <= today).slice(0, 6);
   const teamTasks = (teamToday ?? []).filter((t) => t.assigned_to);
   const teamDone = teamTasks.filter((t) => t.status === "done").length;
   const nowTime = campTimeNow();
@@ -195,7 +144,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     teamTasks.filter((t) => t.status === "open" && t.due_time && t.due_time < nowTime).length +
     (teamOverdue ?? []).filter((t) => t.assigned_to).length;
 
-  const season = seasonFor(new Date());
   const upcomingGroups = (retreatGroups ?? [])
     .filter((g) => {
       const lastDay = g.departure_date ?? g.arrival_date;
@@ -203,383 +151,209 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     })
     .slice(0, 4);
 
-  const firstName = fullName?.split(" ")?.[0];
-  const caughtUp =
-    dueNow.length === 0 && (pendingEmails?.length ?? 0) === 0;
-
-  // Onboarding: shown until the camp has a real name, some knowledge, and
-  // has processed at least one email.
   const campNamed = Boolean(camp?.name && camp.name !== "My Camp");
   const hasKnowledge = (kbCount ?? 0) > 0;
   const processedEmail = (emailEverCount ?? 0) > 0;
   const onboarding = !(campNamed && hasKnowledge && processedEmail);
 
-  // Rule-based morning briefing: the one thing that can't wait.
-  const topUrgentEmail = pendingEmails?.find(
-    (d) => d.urgency === "urgent" || d.urgency === "high"
-  );
-  const topOverdueTask = dueNow.find(
-    (t) => t.due_date && t.due_date < today
-  );
   // What's coming up on the camp's Google Calendar (sample events in demo
   // mode). Never throws; hidden when no calendar is connected.
   const agenda = await getAgenda(supabase, campId);
 
-  const retreatSection = (
-    <>
-      {upcomingGroups.length > 0 && (
-        <section className="mt-8">
-          <SectionHeading title="Upcoming retreat groups" icon={Trees} count={upcomingGroups.length} href="/groups" linkLabel="All groups" tone="forest" />
-          <Card className="px-3">
-            <div className="divide-y divide-border">
-              {upcomingGroups.map((g) => (
-                <GroupRow key={g.id} group={g} />
-              ))}
-            </div>
-          </Card>
-        </section>
-      )}
-      {agenda.connected && agenda.events.length > 0 && (
-        <section className="mt-8">
-          <SectionHeading title="Coming up on the calendar" icon={CalendarDays} count={agenda.events.length} tone="primary" />
-          <Card className="px-4">
-            <ul className="divide-y divide-border">
-              {agenda.events.map((event) => (
-                <li key={event.id} className="flex items-baseline justify-between gap-3 py-2.5">
-                  <span className="min-w-0 truncate text-sm font-medium text-foreground">{event.summary}</span>
-                  <span className="shrink-0 text-xs text-muted">{formatEventWhen(event)}</span>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        </section>
-      )}
-    </>
+  // The hour at camp, not the server's clock, decides the greeting.
+  const hour = Number(
+    new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: CAMP_TIME_ZONE }).format(new Date())
   );
+  const firstName = fullName?.split(" ")[0];
+  const greeting = `${greetingForHour(hour)}${firstName ? `, ${firstName}` : ""}.`;
 
-  // The hour at camp (not the server's clock) decides the greeting and the sky.
-  const campHour = Number(
-    new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/Toronto" }).format(new Date())
-  );
-  // Demo only: ?hour=19 previews the evening sky without waiting for it.
-  const hour =
-    !isSupabaseConfigured() && previewHour && /^\d{1,2}$/.test(previewHour) ? Number(previewHour) % 24 : campHour;
-  const unreadChat = (await getChannelList()).reduce((sum, c) => sum + c.unread, 0);
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const emails = pendingEmails ?? [];
+  const people = new Set(emails.map((d) => d.sender_email || d.sender_name || d.id)).size;
+  const personal = emails.filter((d) => isPersonalEmail(d) || d.category === "medical").length;
+  const ready = emails.length - personal;
+  const headline =
+    people === 0 ? "Nobody is waiting." : `${countWord(people)} ${people === 1 ? "person is" : "people are"} waiting.`;
+  const summary = [
+    ready > 0 ? `${countWord(ready)} ${ready === 1 ? "reply is" : "replies are"} ready to check.` : null,
+    personal > 0 ? `${countWord(personal)} ${personal === 1 ? "is" : "are"} private and ${personal === 1 ? "needs" : "need"} you.` : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
-  const heroChips: HeroChip[] = [
-    ...((urgentEmailCount ?? 0) > 0
-      ? [{ label: `${plural(urgentEmailCount ?? 0, "urgent email")}`, href: "/email-assistant", icon: Mail, tone: "urgent" as const }]
-      : (pendingEmailCount ?? 0) > 0
-        ? [{ label: `${plural(pendingEmailCount ?? 0, "draft")} to review`, href: "/email-assistant", icon: Mail }]
-        : []),
-    ...((overdueCount ?? 0) > 0
-      ? [{ label: `${plural(overdueCount ?? 0, "task")} overdue`, href: "/tasks", icon: ListTodo, tone: "urgent" as const }]
-      : []),
-    ...(toConfirm.length > 0
-      ? [{ label: `${plural(toConfirm.length, "announcement")} to confirm`, href: "#confirm", icon: Megaphone, tone: "urgent" as const }]
-      : []),
-    ...(unreadChat > 0 ? [{ label: `${plural(unreadChat, "unread message")}`, href: "/chat", icon: MessageSquare }] : []),
-  ];
-
-  // Up next: the next confirmed group within two weeks.
-  const soonest = upcomingGroups.find(
-    (g) => g.status === "confirmed" && g.arrival_date && g.arrival_date >= today && g.arrival_date <= isoDaysFromToday(14)
-  );
-  const daysAway = soonest?.arrival_date
-    ? Math.round((new Date(soonest.arrival_date + "T00:00:00").getTime() - new Date(today + "T00:00:00").getTime()) / 86_400_000)
-    : null;
-  const groupChannel = soonest ? (channelRows ?? []).find((c) => c.retreat_group_id === soonest.id) : undefined;
-  const heroNext: HeroNext | null = soonest
-    ? {
-        kicker: "Up next",
-        title: soonest.name,
-        when:
-          daysAway === 0
-            ? "Arriving today"
-            : `Arrives ${new Date(soonest.arrival_date + "T00:00:00").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}`,
-        countdown: daysAway && daysAway > 0 ? `${daysAway} ${daysAway === 1 ? "day to go" : "days to go"}` : null,
-        detail: [soonest.headcount ? `${soonest.headcount} people` : null, groupChannel ? "Open the group chat" : "Open booking"]
-          .filter(Boolean)
-          .join(" · "),
-        href: groupChannel ? `/chat/${groupChannel.name}` : `/groups/${soonest.id}`,
-      }
-    : null;
-
-  const heroStats: HeroStat[] = [
-    { label: "Open tasks", value: String(openTaskCount ?? 0), sub: overdueCount ? `${overdueCount} late` : undefined, href: "/tasks", alert: Boolean(overdueCount) },
-    { label: "Drafts", value: String(pendingEmailCount ?? 0), href: "/email-assistant" },
-    isDirector
-      ? {
-          label: teamLate ? `Team · ${teamLate} late` : "Team today",
-          value: `${teamDone}`,
-          sub: `of ${teamTasks.length}`,
-          href: "/tasks/team",
-          progress: teamTasks.length ? Math.round((teamDone / teamTasks.length) * 100) : 0,
-          alert: teamLate > 0,
-        }
-      : { label: "Unread", value: String(unreadChat), href: "/chat" },
-  ];
+  const nextGroup = upcomingGroups.find((g) => g.status === "confirmed");
+  const laterGroups = upcomingGroups.filter((g) => g.id !== nextGroup?.id);
 
   return (
     <div>
-      <HomeHero
-        hour={hour}
-        greeting={`${greetingForHour(hour)}${firstName ? `, ${firstName}` : ""}`}
-        dateLabel={new Date(today + "T00:00:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
-        seasonLabel={SEASON_LABELS[season]}
-        summer={season === "summer"}
-        summary={
-          caughtUp
-            ? season === "summer"
-              ? "All clear. Go be with the campers."
-              : "All clear. Enjoy the quiet between groups."
-            : heroChips.length
-              ? "Here's what needs you today."
-              : "Nothing urgent. Here's the day at a glance."
-        }
-        chips={heroChips}
-        urgent={
-          topUrgentEmail
-            ? {
-                label:
-                  topUrgentEmail.ai_summary ||
-                  `Urgent email from ${topUrgentEmail.sender_name || topUrgentEmail.sender_email || "a parent"}`,
-                href: `/email-assistant/${topUrgentEmail.id}`,
-              }
-            : topOverdueTask
-              ? { label: topOverdueTask.title, href: `/tasks/${topOverdueTask.id}` }
-              : null
-        }
-        next={heroNext}
-        stats={heroStats}
-        showReviewInbox={Boolean(gmailAccount)}
-      />
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-6 md:mb-14">
+        <div className="max-w-3xl flex-1 basis-80">
+          <h1 className="text-[40px] font-bold leading-[1.03] tracking-[-0.04em] md:text-[60px]">
+            {greeting} {headline}
+          </h1>
+          {summary && <p className="mt-4 text-lg md:text-xl">{summary}</p>}
+        </div>
+        {emails.length > 0 ? (
+          <LinkButton href={`/email-assistant/${emails[0].id}`} variant="main" size="lg" className="w-full sm:w-auto md:min-h-[68px] md:px-9 md:text-xl">
+            Start checking
+          </LinkButton>
+        ) : (
+          <LinkButton href="/email-assistant/new" variant="main" size="lg" className="w-full sm:w-auto">Paste an email</LinkButton>
+        )}
+      </div>
 
-      {/* Onboarding checklist */}
       {onboarding && (
-        <Card className="p-4 mb-5">
-          <p className="font-semibold text-foreground mb-1">Set up {brand.name}</p>
-          <p className="text-sm text-muted mb-3">
-            Three quick steps and the AI starts writing replies that sound like your camp.
-          </p>
-          <div className="space-y-2.5">
-            <Link href="/settings" className="flex items-center gap-2.5 group">
-              {campNamed ? (
-                <CheckCircle2 size={19} className="text-primary shrink-0" />
-              ) : (
-                <Circle size={19} className="text-border shrink-0" />
-              )}
-              <span
-                className={`text-sm ${campNamed ? "text-muted line-through" : "text-foreground group-hover:text-primary"}`}
-              >
-                Name your camp in Settings
-              </span>
-            </Link>
-            <div className="flex items-center justify-between gap-2">
-              <Link href="/knowledge-base" className="flex items-center gap-2.5 group min-w-0">
-                {hasKnowledge ? (
-                  <CheckCircle2 size={19} className="text-primary shrink-0" />
-                ) : (
-                  <Circle size={19} className="text-border shrink-0" />
-                )}
-                <span
-                  className={`text-sm ${hasKnowledge ? "text-muted line-through" : "text-foreground group-hover:text-primary"}`}
-                >
-                  Add camp knowledge (rules, pickup times, policies)
-                </span>
-              </Link>
-              {!hasKnowledge && (
-                <form action={addStarterPack} className="shrink-0">
-                  <SubmitButton pendingText="Adding..." variant="secondary">
-                    Add starter pack
-                  </SubmitButton>
-                </form>
-              )}
-            </div>
-            <Link href="/email-assistant/new" className="flex items-center gap-2.5 group">
-              {processedEmail ? (
-                <CheckCircle2 size={19} className="text-primary shrink-0" />
-              ) : (
-                <Circle size={19} className="text-border shrink-0" />
-              )}
-              <span
-                className={`text-sm ${processedEmail ? "text-muted line-through" : "text-foreground group-hover:text-primary"}`}
-              >
-                Run your first email through the assistant
-              </span>
-            </Link>
-          </div>
+        <Card className="mb-8 p-5 md:p-8">
+          <h2 className="text-xl font-bold tracking-[-0.02em]">Set up {brand.name}</h2>
+          <p className="mt-1">Three quick steps, and replies are written from what your camp tells parents.</p>
+          <ul className="mt-4 divide-y divide-border">
+            <SetupStep done={campNamed} href="/settings" label="Name your camp" />
+            <SetupStep done={hasKnowledge} href="/knowledge-base" label="Add what you tell parents: pickup, packing, refunds">
+              <form action={addStarterPack}>
+                <SubmitButton pendingText="Adding..." variant="secondary">Start with common answers</SubmitButton>
+              </form>
+            </SetupStep>
+            <SetupStep done={processedEmail} href="/email-assistant/new" label="Paste your first email" />
+          </ul>
         </Card>
       )}
 
       {/* Announcements waiting for my OK come before everything else */}
       {toConfirm.length > 0 && (
-        <div id="confirm" className="mb-5 scroll-mt-20 space-y-3">
+        <section id="confirm" aria-label="Please confirm" className="mb-8 scroll-mt-20 space-y-3">
           {toConfirm.map((a) => (
-            <Card key={a.id} className="overflow-hidden border-accent/40">
-              <div className="flex items-center gap-2 bg-accent px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-white">
-                <Megaphone size={14} /> Please confirm
-                <span className="ml-auto font-medium normal-case tracking-normal opacity-90">
-                  {a.author_name} · {formatRelativeTime(a.created_at)}
-                </span>
+            <Card key={a.id} className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center md:px-8">
+              <div className="flex-1">
+                <p className="text-[15px] text-muted">
+                  <span className="font-bold text-foreground">Please confirm</span>, from {a.author_name}, {formatRelativeTime(a.created_at)}
+                </p>
+                <p className="mt-0.5 font-medium">{a.body}</p>
               </div>
-              <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
-                <p className="flex-1 text-[15px] text-foreground">{a.body}</p>
-                <form action={acknowledge.bind(null, a.id)}>
-                  <SubmitButton pendingText="Saving...">
-                    <CheckCircle2 size={16} /> Got it
-                  </SubmitButton>
-                </form>
-              </div>
+              <form action={acknowledge.bind(null, a.id)}>
+                <SubmitButton pendingText="Saving...">Got it</SubmitButton>
+              </form>
             </Card>
           ))}
-        </div>
+        </section>
       )}
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-6">
-      <section>
-        <SectionHeading title="Mentions & unread" icon={AtSign} count={forMe.length} href="/chat" linkLabel="Open chat" />
-        <Card>
-          {forMe.length > 0 ? (
-            <ul className="divide-y divide-border">
-              {forMe.map((m) => (
-                <li key={m.id}>
-                  <Link
-                    href={`/chat/${m.channel?.name ?? ""}`}
-                    className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-surface-muted/50"
-                  >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary to-[#0f3a46] text-[11px] font-bold text-white">
-                      {(m.author_name ?? "?").split(" ").map((p) => p[0]).join("").slice(0, 2)}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm">
-                        <span className="font-semibold text-foreground">{m.author_name}</span>
-                        <span className="text-muted">
-                          {m.channel?.kind === "direct"
-                            ? " · direct message"
-                            : ` in ${m.channel?.kind === "retreat_group" ? "" : "#"}${m.channel?.name}`}
-                          {" · "}
-                          {formatRelativeTime(m.created_at)}
-                        </span>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start">
+        <Card className="px-5 py-5 md:px-8 md:py-7">
+          <SectionHeading title="Waiting for a reply" href="/email-assistant" linkLabel="Open inbox" />
+          {emails.length > 0 ? (
+            <div className="divide-y divide-border">
+              {emails.slice(0, 5).map((draft) => <EmailRow key={draft.id} draft={draft} />)}
+            </div>
+          ) : (
+            <EmptyState title="All caught up" description="New emails show up here with a reply ready." />
+          )}
+        </Card>
+
+        <div className="min-w-0 space-y-10 lg:pt-7">
+          <section>
+            <SectionHeading title="To do today" href="/tasks" linkLabel="All tasks" />
+            {isDirector && teamTasks.length > 0 && (
+              <p className="mb-2">
+                <Link href="/tasks/team" className="text-muted hover:text-foreground">
+                  Your team has done {teamDone} of {teamTasks.length} today
+                  {teamLate > 0 && <span className="font-semibold text-danger">, {teamLate} late</span>}
+                </Link>
+              </p>
+            )}
+            {dueNow.length > 0 ? (
+              <div className="divide-y divide-[#c5d5cb]">
+                {dueNow.map((task) => <TaskItem key={task.id} task={task} />)}
+              </div>
+            ) : (
+              <p className="py-3 text-muted">Nothing due today.</p>
+            )}
+            <form action={createTask} className="mt-3 flex gap-2">
+              <Input name="title" placeholder="Add a task" aria-label="New task" required className="min-w-0 !w-auto flex-1" enterKeyHint="done" />
+              <Select name="due_date" defaultValue={today} className="!w-30 shrink-0" aria-label="Due date">
+                <option value={today}>Today</option>
+                <option value={tomorrow}>Tomorrow</option>
+                <option value="">No date</option>
+              </Select>
+              <SubmitButton pendingText="..." className="shrink-0 !px-3.5" aria-label="Add task">
+                <Plus size={18} aria-hidden />
+              </SubmitButton>
+            </form>
+          </section>
+
+          {nextGroup && (
+            <section>
+              <SectionHeading title="Next group" href="/groups" linkLabel="All groups" />
+              <Link href={`/groups/${nextGroup.id}`} className="block rounded-2xl py-1 hover:text-forest">
+                <span className="block text-lg font-bold">{nextGroup.name}</span>
+                <span>
+                  {formatDateRange(nextGroup.arrival_date, nextGroup.departure_date)}
+                  {nextGroup.headcount ? `, ${nextGroup.headcount} people` : ""}
+                </span>
+              </Link>
+            </section>
+          )}
+
+          {forMe.length > 0 && (
+            <section>
+              <SectionHeading title="From your team" href="/chat" linkLabel="Open chat" />
+              <ul className="divide-y divide-[#c5d5cb]">
+                {forMe.slice(0, 3).map((m) => (
+                  <li key={m.id}>
+                    <Link href={`/chat/${m.channel?.name ?? ""}`} className="block py-3">
+                      <span className="block">
+                        <span className="font-bold">{m.author_name}</span>
+                        <span className="text-[15px] text-muted">, {formatRelativeTime(m.created_at)}{m.mention ? ", mentioned you" : ""}</span>
                       </span>
-                      <span className="line-clamp-2 text-sm text-foreground">{m.body}</span>
-                    </span>
-                    {m.mention && (
-                      <span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-warning">@you</span>
-                    )}
-                  </Link>
+                      <span className="line-clamp-2">{m.body}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-2 lg:items-start">
+        {laterGroups.length > 0 && (
+          <Card className="px-5 py-5 md:px-8 md:py-7">
+            <SectionHeading title="Groups after that" />
+            <div className="divide-y divide-border">
+              {laterGroups.map((g) => <GroupRow key={g.id} group={g} />)}
+            </div>
+          </Card>
+        )}
+        {agenda.connected && agenda.events.length > 0 && (
+          <Card className="px-5 py-5 md:px-8 md:py-7">
+            <SectionHeading title="Coming up on the calendar" />
+            <ul className="divide-y divide-border">
+              {agenda.events.map((event) => (
+                <li key={event.id} className="flex flex-wrap items-baseline justify-between gap-x-3 py-3">
+                  <span className="min-w-0 font-semibold">{event.summary}</span>
+                  <span className="shrink-0 text-[15px] text-muted">{formatEventWhen(event)}</span>
                 </li>
               ))}
             </ul>
-          ) : (
-            <div className="py-6">
-              <EmptyState title="You're all caught up" description="New messages and @mentions of you show up here." />
-            </div>
-          )}
-        </Card>
-      </section>
-
-      <section>
-        <SectionHeading title="Your tasks today" icon={ListTodo} count={dueNow.length} href="/tasks" tone="forest" />
-        <Card className="px-3">
-          {/* Quick add, right where the list is */}
-          <form action={createTask} className="-mx-3 flex gap-2 border-b border-border bg-surface-muted/40 px-3 py-2.5">
-            <Input
-              name="title"
-              placeholder="Add a task… (try the mic on your keyboard)"
-              aria-label="New task"
-              required
-              className="h-10 min-w-0 !w-auto flex-1 text-[15px]"
-              enterKeyHint="done"
-            />
-            <Select name="due_date" defaultValue={today} className="h-10 !w-28 shrink-0 text-sm" aria-label="Due date">
-              <option value={today}>Today</option>
-              <option value={tomorrow}>Tomorrow</option>
-              <option value="">No date</option>
-            </Select>
-            <SubmitButton pendingText="…" className="h-10 shrink-0 !px-3">
-              <Plus size={18} />
-            </SubmitButton>
-          </form>
-          {dueNow.length > 0 ? (
-            <div className="divide-y divide-border">
-              {dueNow.map((task) => (
-                <TaskItem key={task.id} task={task} />
-              ))}
-            </div>
-          ) : (
-            <div className="py-6">
-              <EmptyState
-                title="Nothing urgent"
-                description="You're all caught up on tasks for today."
-              />
-            </div>
-          )}
-        </Card>
-      </section>
-
-      <section className="lg:col-span-2">
-        <SectionHeading
-          title="Drafts awaiting your approval"
-          icon={Mail}
-          count={pendingEmails?.length ?? 0}
-          href="/email-assistant"
-          linkLabel="Open assistant"
-          tone="accent"
-        />
-        <Card className="px-3">
-          {pendingEmails && pendingEmails.length > 0 ? (
-            <div className="divide-y divide-border">
-              {pendingEmails.map((draft) => (
-                <Link
-                  key={draft.id}
-                  href={`/email-assistant/${draft.id}`}
-                  className="flex items-center gap-3 py-3 px-1 group"
-                >
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-foreground truncate group-hover:text-primary transition-colors">
-                      {draft.sender_name || draft.sender_email || "Unknown sender"}
-                    </p>
-                    <p className="text-sm text-muted truncate">
-                      {draft.ai_summary || draft.subject || draft.original_email.slice(0, 80)}
-                    </p>
-                  </div>
-                  <div className="flex flex-col items-end gap-1 shrink-0">
-                    {draft.urgency && (
-                      <Badge className={EMAIL_URGENCY_STYLES[draft.urgency]}>
-                        {EMAIL_URGENCY_LABELS[draft.urgency]}
-                      </Badge>
-                    )}
-                    <span className="text-xs text-muted">
-                      {formatRelativeTime(draft.created_at)}
-                    </span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <div className="py-6">
-              <EmptyState
-                title="No drafts waiting"
-                description="Paste in an email to get an AI-drafted reply for your approval."
-                action={
-                  <LinkButton
-                    href="/email-assistant/new"
-                    variant="secondary"
-                    size="sm"
-                  >
-                    <Plus size={16} /> New email
-                  </LinkButton>
-                }
-              />
-            </div>
-          )}
-        </Card>
-      </section>
+          </Card>
+        )}
       </div>
-
-      {retreatSection}
     </div>
+  );
+}
+
+const NUMBER_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
+/** "Four", or "14" once words get long. */
+function countWord(n: number): string {
+  return NUMBER_WORDS[n] ?? String(n);
+}
+
+function SetupStep({ done, href, label, children }: { done: boolean; href: string; label: string; children?: React.ReactNode }) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-3 py-3">
+      <Link href={href} className={`flex items-center gap-3 font-semibold ${done ? "text-muted line-through" : "hover:underline"}`}>
+        {done ? <CheckCircle2 size={22} aria-label="Done" className="shrink-0 text-forest" /> : <Circle size={22} aria-hidden className="shrink-0 text-muted" />}
+        {label}
+      </Link>
+      {!done && children}
+    </li>
   );
 }

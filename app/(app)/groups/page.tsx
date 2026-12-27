@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
-import { Trees as TreesIcon } from "lucide-react";
 import { createRetreatGroup } from "./actions";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { AddPanel } from "@/components/ui/AddPanel";
@@ -11,7 +10,7 @@ import { GroupFields } from "@/components/groups/GroupFields";
 import { GroupRow } from "@/components/groups/GroupRow";
 import { todayISODate } from "@/lib/dates";
 
-export const metadata: Metadata = { title: "Retreat groups" };
+export const metadata: Metadata = { title: "Groups" };
 
 export const dynamic = "force-dynamic";
 
@@ -35,10 +34,7 @@ export default async function RetreatGroupsPage() {
 
   return (
     <div>
-      <PageHeader icon={TreesIcon} eyebrow="Retreat centre"
-        title="Retreat groups"
-        description="Bookings for the retreat centre - groups of 20 to 110, September to June."
-      />
+      <PageHeader title="Groups" description="Everyone coming to stay, and everyone who's asked." />
 
       <AddPanel label="New group">
         <form action={createRetreatGroup} className="space-y-4">
@@ -49,22 +45,22 @@ export default async function RetreatGroupsPage() {
         </form>
       </AddPanel>
 
-      <dl className="mb-6 grid grid-cols-3 gap-px overflow-hidden rounded-2xl border border-border bg-border shadow-card">
+      <dl className="mb-8 grid max-w-2xl grid-cols-3 gap-4">
         {[
           ["Confirmed groups", String(confirmed.length)],
           ["Guests coming", String(guests)],
-          ["Awaiting a reply", String(pendingCount)],
+          ["Not confirmed yet", String(pendingCount)],
         ].map(([label, value]) => (
-          <div key={label} className="flex flex-col-reverse bg-surface px-3 py-4 text-center">
-            <dt className="mt-0.5 text-xs text-muted">{label}</dt>
-            <dd className="font-display text-3xl font-semibold text-primary">{value}</dd>
+          <div key={label} className="flex flex-col-reverse justify-end">
+            <dt className="font-medium text-muted">{label}</dt>
+            <dd className="text-[40px] font-bold leading-tight tracking-[-0.03em]">{value}</dd>
           </div>
         ))}
       </dl>
 
       <section className="mb-8">
-        <h2 className="mb-2 font-semibold text-foreground">Upcoming</h2>
-        <Card className="px-3">
+        <h2 className="mb-3 text-xl font-bold tracking-[-0.02em]">Upcoming</h2>
+        <Card className="px-5 py-2 md:px-8 md:py-3">
           {upcoming.length > 0 ? (
             <div className="divide-y divide-border">
               {upcoming.map((g) => (
@@ -73,7 +69,7 @@ export default async function RetreatGroupsPage() {
             </div>
           ) : (
             <div className="py-6">
-              <EmptyState title="No upcoming groups" description="Add a booking when a group gets in touch." />
+              <EmptyState title="No upcoming groups" description="When a group emails, you can add them here as you reply." />
             </div>
           )}
         </Card>
@@ -81,8 +77,8 @@ export default async function RetreatGroupsPage() {
 
       {past.length > 0 && (
         <section className="mb-8">
-          <h2 className="mb-2 font-semibold text-foreground">Past stays</h2>
-          <Card className="px-3">
+          <h2 className="mb-3 text-xl font-bold tracking-[-0.02em]">Past stays</h2>
+          <Card className="px-5 py-2 md:px-8 md:py-3">
             <div className="divide-y divide-border">
               {past.map((g) => (
                 <GroupRow key={g.id} group={g} />
@@ -94,8 +90,8 @@ export default async function RetreatGroupsPage() {
 
       {cancelled.length > 0 && (
         <section>
-          <h2 className="mb-2 font-semibold text-foreground">Cancelled</h2>
-          <Card className="px-3">
+          <h2 className="mb-3 text-xl font-bold tracking-[-0.02em]">Cancelled</h2>
+          <Card className="px-5 py-2 md:px-8 md:py-3">
             <div className="divide-y divide-border">
               {cancelled.map((g) => (
                 <GroupRow key={g.id} group={g} />

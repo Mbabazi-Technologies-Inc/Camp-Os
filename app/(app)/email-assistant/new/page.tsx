@@ -1,12 +1,9 @@
 import type { Metadata } from "next";
 import { createEmailDraft } from "../actions";
-import { MailPlus as MailPlusIcon } from "lucide-react";
-import { PageHeader } from "@/components/ui/PageHeader";
-import { Card } from "@/components/ui/Card";
-import { Input, Textarea, Label } from "@/components/ui/Field";
+import { Input, Label } from "@/components/ui/Field";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 
-export const metadata: Metadata = { title: "New email" };
+export const metadata: Metadata = { title: "Paste an email" };
 
 export default async function NewEmailPage({
   searchParams,
@@ -16,54 +13,46 @@ export default async function NewEmailPage({
   const params = await searchParams;
 
   return (
-    <div>
-      <PageHeader icon={MailPlusIcon} eyebrow="Email assistant"
-        title="New email"
-        description="Paste in the email you received. The AI will suggest a category, urgency, and a draft reply for you to review."
-      />
+    <div className="mx-auto max-w-[860px]">
+      <h1 className="text-4xl font-bold leading-[1.05] tracking-[-0.04em] md:text-[56px]">Paste an email</h1>
+      <p className="mb-6 mt-3 text-lg md:mb-8 md:text-xl">You&apos;ll get a reply to check. Nothing is sent.</p>
 
       {params.error && (
-        <p className="mb-4 rounded-lg bg-danger-soft text-danger text-sm px-3 py-2">
-          {params.error}
-        </p>
+        <p role="alert" className="mb-5 rounded-2xl bg-danger-soft px-4 py-3 font-medium text-danger">{params.error}</p>
       )}
 
-      <Card className="p-4">
-        <form action={createEmailDraft} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+      <form action={createEmailDraft}>
+        <div className="rounded-3xl bg-surface p-5 md:p-9">
+          <label htmlFor="original_email" className="text-lg font-bold">Their email</label>
+          <textarea
+            id="original_email"
+            name="original_email"
+            required
+            rows={9}
+            placeholder="Paste the whole email here"
+            className="mt-2 block w-full resize-y rounded-lg bg-transparent text-lg leading-relaxed placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-8"
+          />
+          <div className="mt-5 grid gap-4 border-t border-border pt-5 md:grid-cols-3">
             <div>
-              <Label htmlFor="sender_name">Sender name</Label>
-              <Input id="sender_name" name="sender_name" placeholder="Jordan Parker" />
+              <Label htmlFor="sender_name">Who&apos;s it from?</Label>
+              <Input id="sender_name" name="sender_name" autoComplete="off" />
             </div>
             <div>
-              <Label htmlFor="sender_email">Sender email</Label>
-              <Input
-                id="sender_email"
-                name="sender_email"
-                type="email"
-                placeholder="jordan@example.com"
-              />
+              <Label htmlFor="sender_email">Their email address, if you like</Label>
+              <Input id="sender_email" name="sender_email" type="email" autoComplete="off" />
+            </div>
+            <div>
+              <Label htmlFor="subject">Subject, if there is one</Label>
+              <Input id="subject" name="subject" autoComplete="off" />
             </div>
           </div>
-          <div>
-            <Label htmlFor="subject">Subject (optional)</Label>
-            <Input id="subject" name="subject" placeholder="Early pickup Friday" />
-          </div>
-          <div>
-            <Label htmlFor="original_email">Email text</Label>
-            <Textarea
-              id="original_email"
-              name="original_email"
-              rows={10}
-              placeholder="Paste the full email here..."
-              required
-            />
-          </div>
-          <SubmitButton pendingText="Reading email..." className="w-full sm:w-auto">
-            Categorize &amp; draft reply
+        </div>
+        <div className="mt-5 flex justify-end">
+          <SubmitButton pendingText="Writing a reply..." variant="main" size="lg" className="w-full md:w-auto">
+            Write a reply
           </SubmitButton>
-        </form>
-      </Card>
+        </div>
+      </form>
     </div>
   );
 }

@@ -3,6 +3,8 @@
 // rule the real prompt does: only state what the knowledge base supports.
 
 import type { EmailCategory, EmailUrgency } from "@/lib/supabase/database.types";
+import { readEnquiryOffline, type GroupEnquiry } from "@/lib/enquiry";
+import { formatDateRange, todayISODate } from "@/lib/dates";
 import type { EmailAnalysis, KnowledgeSnippet } from "./email";
 
 const CATEGORY_HINTS: { category: EmailCategory; words: string[] }[] = [
@@ -133,6 +135,22 @@ function suggestTask(text: string, category: EmailCategory, senderName?: string 
   return null;
 }
 
+/** The line that moves a booking on: what we've understood, and what we still need. */
+function enquiryLine({ arrival_date, departure_date, headcount }: GroupEnquiry): string {
+  const have = [
+    headcount ? `${headcount} people` : null,
+    arrival_date ? `${departure_date ? "" : "arriving "}${formatDateRange(arrival_date, departure_date).replace(" - ", " to ")}` : null,
+  ].filter(Boolean);
+  const need = [
+    arrival_date ? (departure_date ? null : "the day you'd leave") : "the exact dates you'd like",
+    headcount ? null : "how many people you expect",
+  ].filter(Boolean);
+  const noted = have.length ? `I've noted ${have.join(", ")}. ` : "";
+  return need.length
+    ? `${noted}Could you tell me ${need.join(" and ")}? Then I can check the calendar for you.`
+    : `${noted}I'll check the calendar and confirm whether those dates are open.`;
+}
+
 export function analyzeOffline(input: {
   originalEmail: string;
   senderName?: string | null;
@@ -144,6 +162,7 @@ export function analyzeOffline(input: {
   const category = categorize(text);
   const urgency = gradeUrgency(text, category);
   const matches = relevantEntries(text, input.knowledgeBase);
+  const enquiry = readEnquiryOffline(text, todayISODate(), input.senderName);
 
   const paragraphs: string[] = [greetingName(input.senderName)];
   paragraphs.push("Thank you for getting in touch.");
@@ -158,6 +177,8 @@ export function analyzeOffline(input: {
     );
   }
 
+  if (enquiry) paragraphs.push(enquiryLine(enquiry));
+
   if (input.instructions) {
     paragraphs.push(input.instructions.trim());
   }
@@ -169,7 +190,9 @@ export function analyzeOffline(input: {
     urgency,
     summary: firstSentence(input.originalEmail),
     draft: paragraphs.join("\n\n"),
-    suggested_task: suggestTask(text, category, input.senderName),
+    // A booking is the follow-up for a group; a task as well would be noise.
+    suggested_task: enquiry ? null : suggestTask(text, category, input.senderName),
+    group_enquiry: enquiry,
     sources: matches.map((entry) => ({ id: entry.id ?? null, title: entry.title })),
   };
 }

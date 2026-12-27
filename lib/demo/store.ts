@@ -211,6 +211,8 @@ const COLUMN_DEFAULTS: Record<string, DemoRow> = {
     suggested_task_due: null,
     suggested_task_accepted: false,
     ai_sources: null,
+    group_enquiry: null,
+    retreat_group_id: null,
     status: "pending",
   },
   gmail_accounts: { last_synced_at: null, connected_by: null },

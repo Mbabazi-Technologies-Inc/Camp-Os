@@ -1,47 +1,45 @@
 @import "tailwindcss";
 
 /*
-  Product theme - river blues and forest greens. All brand colors live in
+  Product theme - pine green on a calm pale green, one yellow for the main action. All brand colors live in
   this block (lib/brand.ts mirrors the icon colours): swap in exact brand
   hex codes here and the whole app follows.
 */
 :root {
-  --background: #f4f6f4;
-  --foreground: #1d2b2a;
+  --background: #e7efea;
+  --foreground: #12372a;
 
-  --color-surface: #fdfefd;
-  --color-surface-muted: #e9efec;
-  --color-border: #d9e3de;
+  --color-surface: #ffffff;
+  --color-surface-muted: #eef4f0;
+  --color-border: #cddbd3;
 
-  /* Primary: deep stream teal */
-  --color-primary: #14586b;
-  --color-primary-hover: #0e4453;
-  --color-primary-soft: #dcebee;
+  /* Primary: pine */
+  --color-primary: #12372a;
+  --color-primary-hover: #0a2219;
+  --color-primary-soft: #dbe8e0;
 
-  /* Secondary: forest green (used in gradients and accents) */
-  --color-forest: #3c7146;
-  --color-forest-soft: #e0eddf;
+  /* Secondary: leaf green, for confirmed and done */
+  --color-forest: #1f6b48;
+  --color-forest-soft: #d7ebdf;
 
-  /* Accent: campfire amber */
-  --color-accent: #d98d2b;
-  --color-accent-soft: #f9ecd7;
-  /* Light campfire glow, for accents on dark photos */
-  --color-glow: #f3b97a;
+  /* Accent: one yellow, kept for the main action and counts (dark text on it) */
+  --color-accent: #ffc845;
+  --color-accent-soft: #fff1cc;
+  /* Same yellow, on dark backgrounds */
+  --color-glow: #ffc845;
 
-  --color-danger: #b3452c;
-  --color-danger-soft: #f8e4dd;
+  --color-danger: #a5371b;
+  --color-danger-soft: #fbe3dc;
 
-  --color-warning: #a8791b;
-  --color-warning-soft: #f6ecd6;
+  --color-warning: #744e00;
+  --color-warning-soft: #fff1cc;
 
-  --color-muted: #5d6f6b;
+  --color-muted: #3b5a4c;
 
-  /* The "stream" gradient: forest -> teal, like woods meeting water */
-  --gradient-stream: linear-gradient(135deg, #3c7146 0%, #1d6a70 55%, #14586b 100%);
-
-  --shadow-card: 0 1px 2px rgb(20 45 50 / 0.05), 0 2px 10px rgb(20 45 50 / 0.05);
-  --shadow-card-hover: 0 2px 4px rgb(20 45 50 / 0.07), 0 8px 20px rgb(20 45 50 / 0.1);
-  --shadow-dock: 0 4px 24px rgb(20 45 50 / 0.16);
+  /* Flat surfaces: only things that float above the page cast a shadow. */
+  --shadow-card: none;
+  --shadow-card-hover: none;
+  --shadow-dock: 0 8px 32px rgb(18 55 42 / 0.18);
 }
 
 @theme inline {
@@ -63,10 +61,9 @@
   --color-warning: var(--color-warning);
   --color-warning-soft: var(--color-warning-soft);
   --color-muted: var(--color-muted);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-figtree);
   --font-mono: var(--font-geist-mono);
-  --font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
-  --font-script: var(--font-caveat), "Segoe Print", "Bradley Hand", cursive;
+  --font-display: var(--font-figtree), Arial, sans-serif;
   --shadow-card: var(--shadow-card);
   --shadow-card-hover: var(--shadow-card-hover);
   --shadow-dock: var(--shadow-dock);
@@ -76,7 +73,6 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
-  font-feature-settings: "cv11", "ss01";
   text-rendering: optimizeLegibility;
 }
 
@@ -86,10 +82,6 @@ body {
 
 ::selection {
   background: var(--color-primary-soft);
-}
-
-.bg-stream {
-  background: var(--gradient-stream);
 }
 
 @keyframes shimmer {
@@ -110,8 +102,8 @@ body {
   animation: shimmer 1.6s ease-in-out infinite;
 }
 
-/* A faint paper grain over the page background. */
-.paper {
-  background-color: var(--background);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.24 0 0 0 0 0.3 0 0 0 0 0.27 0 0 0 0.07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
 }

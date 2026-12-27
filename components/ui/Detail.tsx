@@ -9,9 +9,9 @@ export function BackLink({ href, label }: { href: string; label: string }) {
   return (
     <Link
       href={href}
-      className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-muted transition-colors hover:text-primary"
+      className="mb-4 inline-flex min-h-11 items-center gap-1.5 font-semibold text-foreground hover:underline"
     >
-      <ArrowLeft size={15} /> {label}
+      <ArrowLeft size={18} aria-hidden /> {label}
     </Link>
   );
 }
@@ -19,7 +19,7 @@ export function BackLink({ href, label }: { href: string; label: string }) {
 const tones = {
   primary: "bg-primary text-white",
   forest: "bg-forest text-white",
-  accent: "bg-accent text-white",
+  accent: "bg-accent text-foreground",
 };
 
 export function ProfileHeader({
@@ -37,8 +37,7 @@ export function ProfileHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    <div className="relative mb-6 overflow-hidden rounded-3xl border border-border bg-surface p-5 shadow-card sm:p-6">
-      <div className="absolute inset-x-0 top-0 h-1.5 bg-stream" aria-hidden />
+    <div className="mb-7">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-4">
           <span
@@ -47,10 +46,10 @@ export function ProfileHeader({
             {badge}
           </span>
           <div className="min-w-0">
-            <h1 className="font-display text-2xl font-semibold leading-tight tracking-tight text-foreground sm:text-3xl">
+            <h1 className="text-[28px] font-bold leading-[1.1] tracking-[-0.03em] text-foreground [overflow-wrap:anywhere] sm:text-[38px]">
               {title}
             </h1>
-            {meta && <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted">{meta}</div>}
+            {meta && <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-muted">{meta}</div>}
           </div>
         </div>
         {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
@@ -90,9 +89,9 @@ export function SectionCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-border bg-surface p-4 shadow-card sm:p-5">
-      <h2 className="font-display text-lg font-semibold text-foreground">{title}</h2>
-      {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
+    <section className="rounded-3xl bg-surface p-5 md:p-7">
+      <h2 className="text-xl font-bold tracking-[-0.02em] text-foreground">{title}</h2>
+      {description && <p className="mt-1 text-muted">{description}</p>}
       <div className="mt-4">{children}</div>
     </section>
   );
@@ -100,8 +99,8 @@ export function SectionCard({
 
 export function DangerZone({ description, children }: { description: string; children: React.ReactNode }) {
   return (
-    <div className="mt-8 flex flex-col gap-3 rounded-2xl border border-danger/20 bg-danger-soft/40 p-4 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm text-muted">{description}</p>
+    <div className="mt-8 flex flex-col gap-3 rounded-3xl bg-danger-soft p-5 sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-foreground">{description}</p>
       <div className="shrink-0">{children}</div>
     </div>
   );
@@ -112,7 +111,7 @@ export function ContactAction({ href, label, icon }: { href: string; label: stri
   return (
     <a
       href={href}
-      className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-surface px-4 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-surface-muted"
+      className="inline-flex h-11 items-center gap-2 rounded-full border border-primary/30 bg-surface px-5 font-semibold text-foreground hover:bg-surface-muted"
     >
       <span className="text-primary">{icon}</span>
       {label}

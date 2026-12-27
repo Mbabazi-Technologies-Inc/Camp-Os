@@ -1,6 +1,7 @@
 import { todayISODate } from "@/lib/dates";
 import { getOpenAIClient } from "@/lib/openai";
 import { isOpenAIConfigured } from "@/lib/env";
+import { cleanEnquiry, type GroupEnquiry } from "@/lib/enquiry";
 import { resolveSources, selectKnowledge, type KnowledgeSource } from "./kb-select";
 import { analyzeOffline, gradeUrgency } from "./offline";
 import {
@@ -37,6 +38,8 @@ export interface EmailAnalysis {
    * null when the reply was not written from camp answers at all.
    */
   sources: KnowledgeSource[] | null;
+  /** Set when a group is asking to stay, so a booking can be made with the reply. */
+  group_enquiry: GroupEnquiry | null;
   /** Set when the sensitive-content guard kept this email away from the model. */
   sensitive?: SensitiveKind[];
 }
@@ -68,6 +71,13 @@ someone at camp must actually do (e.g. "tell Cabin 4 about the early pickup", "c
 med form arrived", "update the authorized pickup list"). If so, propose one short, \
 actionable task. If a specific date is mentioned, set the task's due date (YYYY-MM-DD); \
 otherwise leave it null. If no follow-up beyond the reply is needed, return null for the task.
+
+If a church, school, family or other group is asking to stay at or rent the camp, fill in \
+"group_enquiry" with only what the email says. Give dates only when it names exact ones; \
+"a weekend in March" is not exact, so leave those null. In the reply, give the camp's rates and \
+terms from the knowledge base and ask for whatever is missing (group size, exact dates). Never say \
+the dates are free or held: tell them the office will confirm. For every other email, \
+"group_enquiry" is null.
 
 Each knowledge base entry starts with a label such as [K3]. In "sources", list the labels of \
 the entries your draft's facts come from, or an empty list if you used none.`;
@@ -119,6 +129,7 @@ export function sensitiveAnalysis(
       due_date: null,
     },
     sources: null,
+    group_enquiry: null,
     sensitive: kinds,
   };
 }
@@ -192,7 +203,7 @@ export async function analyzeAndDraftEmail(input: {
             summary: {
               type: "string",
               description:
-                "One short sentence (max ~150 characters) summarizing what the sender needs.",
+                "One short, plain sentence (max ~110 characters) on what the sender needs, starting with their first name if known, e.g. 'Karen is asking when sign-in is on Sunday.'",
             },
             draft: {
               type: "string",
@@ -221,6 +232,23 @@ export async function analyzeAndDraftEmail(input: {
               ],
               description: "A follow-up action beyond replying, or null if none is needed.",
             },
+            group_enquiry: {
+              anyOf: [
+                {
+                  type: "object",
+                  additionalProperties: false,
+                  properties: {
+                    group_name: { anyOf: [{ type: "string" }, { type: "null" }] },
+                    arrival_date: { anyOf: [{ type: "string" }, { type: "null" }], description: "YYYY-MM-DD or null." },
+                    departure_date: { anyOf: [{ type: "string" }, { type: "null" }], description: "YYYY-MM-DD or null." },
+                    headcount: { anyOf: [{ type: "integer" }, { type: "null" }] },
+                  },
+                  required: ["group_name", "arrival_date", "departure_date", "headcount"],
+                },
+                { type: "null" },
+              ],
+              description: "Details of a group asking to stay at the camp, or null for any other email.",
+            },
             sources: {
               type: "array",
               items: { type: "string" },
@@ -228,7 +256,7 @@ export async function analyzeAndDraftEmail(input: {
                 "Labels (e.g. \"K3\") of the knowledge base entries the draft's facts come from; empty if none.",
             },
           },
-          required: ["category", "urgency", "summary", "draft", "suggested_task", "sources"],
+          required: ["category", "urgency", "summary", "draft", "suggested_task", "group_enquiry", "sources"],
         },
       },
     },
@@ -246,5 +274,5 @@ export async function analyzeAndDraftEmail(input: {
     parsed.suggested_task.due_date = null;
   }
 
-  return { ...parsed, sources: resolveSources(parsed.sources, knowledge.sent) };
+  return { ...parsed, group_enquiry: cleanEnquiry(parsed.group_enquiry), sources: resolveSources(parsed.sources, knowledge.sent) };
 }

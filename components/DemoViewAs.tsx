@@ -14,7 +14,7 @@ export function DemoViewAs({
 }) {
   return (
     <form action={setDemoViewAs} className="inline-flex items-center gap-1.5">
-      <Eye size={13} className="text-accent" aria-hidden />
+      <Eye size={13} className="text-warning" aria-hidden />
       <label htmlFor="demo-view-as" className="text-xs font-semibold text-foreground">
         Viewing as
       </label>
@@ -23,7 +23,7 @@ export function DemoViewAs({
         name="staff_id"
         defaultValue={current}
         onChange={(e) => e.currentTarget.form?.requestSubmit()}
-        className="h-7 rounded-lg border border-accent/30 bg-surface px-2 text-xs font-medium text-foreground"
+        className="h-7 w-44 rounded-lg border border-accent/30 bg-surface px-2 text-xs font-medium text-foreground"
       >
         <option value="">Alex Rivera · Director</option>
         {people.map((person) => (

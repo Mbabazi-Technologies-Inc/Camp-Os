@@ -411,6 +411,13 @@ create policy "Members manage their camp email drafts" on public.email_drafts
 -- Covered by the table's existing policy.
 alter table public.email_drafts add column if not exists ai_sources jsonb;
 
+-- A group asking to stay: what the email said
+-- ({"group_name", "arrival_date", "departure_date", "headcount"}), and the
+-- booking made from it. Covered by the table's existing policy.
+alter table public.email_drafts add column if not exists group_enquiry jsonb;
+alter table public.email_drafts add column if not exists retreat_group_id uuid
+  references public.retreat_groups (id) on delete set null;
+
 create index if not exists email_drafts_camp_id_idx on public.email_drafts (camp_id);
 create index if not exists email_drafts_status_idx on public.email_drafts (status);
 
