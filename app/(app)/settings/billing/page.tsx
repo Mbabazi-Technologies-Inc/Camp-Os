@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/Badge";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import type { SubscriptionStatus } from "@/lib/supabase/database.types";
 import { brand } from "@/lib/brand";
-import { PLAN_PRICES, annualSavingPercent, availableIntervals } from "@/lib/billing";
+import { PLAN_PRICES, annualSavingPercent, availableIntervals, planSummary } from "@/lib/billing";
 
 export const metadata: Metadata = { title: "Billing" };
 
@@ -30,11 +30,9 @@ export default async function BillingPage({
   const { error, checkout, locked } = await searchParams;
   const { supabase, campId, role } = await requireCamp();
 
+  const intervals = availableIntervals();
   const header = (
-    <PageHeader
-      title="Billing"
-      description={`${brand.name} costs ${PLAN_PRICES.month.label} per camp, or ${PLAN_PRICES.year.label} paid yearly.`}
-    />
+    <PageHeader title="Billing" description={`${brand.name} costs ${planSummary(intervals)} per camp.`} />
   );
   const back = (
     <p className="mt-4 text-sm">
@@ -77,7 +75,6 @@ export default async function BillingPage({
 
   const status = STATUS_LABELS[billing.status];
   const canSubscribe = billing.status !== "active" && !billing.hasSubscription;
-  const intervals = availableIntervals();
   const saving = annualSavingPercent();
 
   return (
