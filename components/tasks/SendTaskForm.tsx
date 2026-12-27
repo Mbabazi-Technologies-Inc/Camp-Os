@@ -1,6 +1,8 @@
-import { CalendarDays, ChevronDown, Clock, ListChecks, Send, Users } from "lucide-react";
+import { ChevronDown, ListChecks, Send, Users } from "lucide-react";
 import { sendTask } from "@/app/(app)/tasks/team/actions";
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { DatePicker } from "@/components/ui/DatePicker";
+import { TimePicker } from "@/components/ui/TimePicker";
 import { WEEKDAYS } from "@/lib/routines";
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -124,24 +126,20 @@ export function SendTaskForm({
       <div className="flex items-center gap-2">
         <span className={rowLabel}>When</span>
         <div className="grid min-w-0 flex-1 grid-cols-2 gap-1.5">
-          <label className="relative hidden min-w-0 group-has-[.rep-once:checked]/send:block">
-            <span className="sr-only">Due date</span>
-            <CalendarDays size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
-            <input type="date" name="due_date" defaultValue={today} className={`${pill} w-full min-w-0 pl-8`} />
-          </label>
-          <label className="relative block min-w-0">
-            <span className="sr-only">Due by</span>
-            <Clock size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
-            <input type="time" name="due_time" className={`${pill} w-full min-w-0 pl-8`} />
-          </label>
+          <div className="hidden min-w-0 group-has-[.rep-once:checked]/send:block">
+            <DatePicker name="due_date" label="Due date" value={today} look="pill" />
+          </div>
+          <div className="min-w-0">
+            <TimePicker name="due_time" label="Due by" look="pill" />
+          </div>
         </div>
       </div>
 
       <div className="flex items-center gap-2 group-has-[.rep-once:checked]/send:hidden">
         <span className={rowLabel}>Runs</span>
         <div className="grid min-w-0 flex-1 grid-cols-2 gap-1.5">
-          <input type="date" name="starts_on" defaultValue={today} aria-label="Starts" className={`${pill} w-full min-w-0`} />
-          <input type="date" name="ends_on" defaultValue={seasonEnd ?? ""} aria-label="Ends (optional)" className={`${pill} w-full min-w-0`} />
+          <DatePicker name="starts_on" label="Starts" value={today} look="pill" required />
+          <DatePicker name="ends_on" label="Ends (optional)" value={seasonEnd ?? ""} look="pill" />
         </div>
       </div>
 

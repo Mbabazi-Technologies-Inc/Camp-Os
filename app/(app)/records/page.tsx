@@ -9,7 +9,8 @@ import { formatMinutes } from "@/lib/setup-checklist";
 import { PrintButton } from "@/components/PrintButton";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Input, Label } from "@/components/ui/Field";
+import { Label } from "@/components/ui/Field";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { PageHeader } from "@/components/ui/PageHeader";
 
 export const metadata: Metadata = { title: "For your board" };
@@ -57,11 +58,11 @@ export default async function RecordsPage({ searchParams }: { searchParams: Prom
       <form className="mb-6 flex flex-wrap items-end gap-3 print:hidden">
         <div>
           <Label htmlFor="from">From</Label>
-          <Input id="from" name="from" type="date" defaultValue={period.from} max={todayISODate()} />
+          <DatePicker id="from" name="from" label="From" value={period.from} max={todayISODate()} required />
         </div>
         <div>
           <Label htmlFor="to">To</Label>
-          <Input id="to" name="to" type="date" defaultValue={period.to} max={todayISODate()} />
+          <DatePicker id="to" name="to" label="To" value={period.to} max={todayISODate()} required />
         </div>
         <Button type="submit" variant="secondary">Show</Button>
       </form>
