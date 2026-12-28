@@ -32,6 +32,10 @@ export default function PrivacyPage() {
           them, that email isn&apos;t sent to OpenAI, and the camp replies personally. The check looks for words and patterns, so
           it can miss something. Camper, family and staff records and team chat are never sent to OpenAI.
         </p>
+        <p>
+          OpenAI doesn&apos;t use what we send to train its models. We ask it not to store the emails or replies. It can keep
+          logs for up to 30 days to check for misuse, or longer if the law requires it or to prevent harm.
+        </p>
       </Clause>
       <Clause title="Companies that help us run it">
         <ul>

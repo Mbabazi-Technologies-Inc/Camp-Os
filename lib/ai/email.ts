@@ -195,6 +195,8 @@ export async function analyzeAndDraftEmail(input: {
 
   const completion = await client.chat.completions.create({
     model,
+    // Never keep the email in OpenAI's stored completions, whatever the account's own setting.
+    store: false,
     ...reasoningFor(model),
     messages: [
       { role: "system", content: SYSTEM_PROMPT },

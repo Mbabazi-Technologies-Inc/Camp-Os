@@ -35,6 +35,7 @@ test("when the AI can't answer, the email is still sorted and says why it's blan
     });
     assert.equal(calls.length, 1);
     assert.equal(JSON.parse(calls[0]).model, "gpt-6-luna");
+    assert.equal(JSON.parse(calls[0]).store, false, "OpenAI must not keep the email");
     assert.equal(fields.draft_problem, "failed");
     assert.equal(fields.ai_draft, null);
     assert.equal(fields.category, "pickup");
