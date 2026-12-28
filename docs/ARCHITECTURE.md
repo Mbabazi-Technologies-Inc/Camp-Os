@@ -104,7 +104,7 @@ staff). All foreign keys to `camps` are `on delete cascade`.
 |---|---|---|---|
 | `camps` | One row per camp workspace: name, owner, billing (`subscription_status`, `trial_ends_at`, `stripe_customer_id`, `stripe_subscription_id`) | Members of that camp | Directors may update **only `name`** (column grant). Insert only by the signup trigger; billing columns only by the service role (Stripe webhook). No delete from the API |
 | `profiles` | One row per user: `full_name`, `camp_id`, `role` (`director`/`staff`) | Own row and profiles in the same camp | Users may update only their own `full_name`. `camp_id` and `role` can't be changed from the API (prevents self-promotion and camp hopping) |
-| `camp_invites` | Pending/accepted email invites to a camp | Members | Directors only (RLS `is_camp_director()`) |
+| `camp_invites` | Pending/accepted email invites to a camp, with the link's token | Directors only | Directors only (RLS `is_camp_director()`) |
 | `tasks` | To-dos, optionally assigned to a staff record, from a routine, a retreat group or an email; checklist copy | Members | Members (`for all`) |
 | `routines` | Recurring tasks sent to a person or team | Members | Directors only (RLS) |
 | `knowledge_base` | Camp facts the AI may use: category, title, content | Members | Members (`for all`). PR #22 adds a director check in the import action only; making KB writes director-only in RLS is an open decision for Elroy (PR #22 note) |
@@ -127,9 +127,9 @@ Notes:
 - Cross-camp RLS tests exist for camps, profiles, campers, staff, retreat groups, routines,
   chat and calendar accounts. `email_drafts`, `guardians`, `knowledge_base`, `tasks`,
   `gmail_accounts` and `camp_invites` have no signed-in cross-camp case yet (#29).
-- The signup trigger `handle_new_user` either joins the oldest pending invite for the
-  user's email (as its role) or creates a new camp with a 30-day trial and makes the user
-  its director.
+- The signup trigger `handle_new_user` joins the invited camp (as the invite's role) when
+  the sign-up carries that invite's token and address. An invited address without the token
+  gets a login with no camp. Everyone else gets a new camp with a 30-day trial, as director.
 
 ## Main flows
 
@@ -287,9 +287,9 @@ should be read as "the app never sends"; worth correcting before the privacy pag
   vs. camp B, staff vs. director, and signed-out access. Gaps: #29.
 - Known gaps: Gmail tokens member-readable and Gmail connection writable by staff (#26);
   any member can approve or delete email drafts (#15 covers the audit trail, not the role).
-- Invites join by email address alone. **(Inference)** If Supabase email confirmation were
-  off in production, anyone could sign up with an invited address and join that camp, so
-  "Confirm email" must be on (deploy checklist).
+- Joining a camp takes the invite link's token and the invited address. A login that already
+  exists joins through `accept_invite`, from a page that first makes the person choose a new
+  password, which shuts out anyone who registered their address before them.
 
 **Service-role key**
 - `SUPABASE_SERVICE_ROLE_KEY` is read only in `lib/supabase/admin.ts`, which imports

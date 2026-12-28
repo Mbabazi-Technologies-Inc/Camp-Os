@@ -138,11 +138,18 @@ create table if not exists public.camp_invites (
   unique (camp_id, email)
 );
 
+-- The secret in the invite link. Knowing the invited address isn't enough to
+-- join: anyone could type it in before the person who owns it does.
+alter table public.camp_invites add column if not exists token uuid not null default gen_random_uuid();
+create unique index if not exists camp_invites_token_idx on public.camp_invites (token);
+
 alter table public.camp_invites enable row level security;
 
+-- Directors only, because the row holds the link.
 drop policy if exists "Members can view their camp invites" on public.camp_invites;
-create policy "Members can view their camp invites" on public.camp_invites
-  for select using (camp_id = public.user_camp_id());
+drop policy if exists "Directors view their camp invites" on public.camp_invites;
+create policy "Directors view their camp invites" on public.camp_invites
+  for select using (camp_id = public.user_camp_id() and public.is_camp_director());
 drop policy if exists "Directors create invites" on public.camp_invites;
 create policy "Directors create invites" on public.camp_invites
   for insert with check (camp_id = public.user_camp_id() and public.is_camp_director());
@@ -156,7 +163,9 @@ create policy "Directors delete invites" on public.camp_invites
 
 create index if not exists camp_invites_email_idx on public.camp_invites (lower(email));
 
--- Auto-provision on signup: join an invited camp, or create a new one.
+-- Auto-provision on signup: join an invited camp, or create a new one. Joining
+-- takes both the invited address and the token from its link. With only one of
+-- them the login gets no camp, and accept_invite can still let it in later.
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -165,12 +174,11 @@ as $$
 declare
   invite record;
   new_camp_id uuid;
+  given text := nullif(new.raw_user_meta_data ->> 'invite_token', '');
 begin
   select * into invite
   from public.camp_invites
-  where lower(email) = lower(new.email) and accepted_at is null
-  order by created_at asc
-  limit 1;
+  where lower(email) = lower(new.email) and token::text = lower(given) and accepted_at is null;
 
   if invite.id is not null then
     insert into public.profiles (id, full_name, camp_id, role)
@@ -178,6 +186,12 @@ begin
     on conflict (id) do nothing;
 
     update public.camp_invites set accepted_at = now() where id = invite.id;
+  elsif given is not null or exists (
+    select 1 from public.camp_invites where lower(email) = lower(new.email) and accepted_at is null
+  ) then
+    insert into public.profiles (id, full_name, camp_id, role)
+    values (new.id, new.raw_user_meta_data ->> 'full_name', null, 'staff')
+    on conflict (id) do nothing;
   else
     insert into public.camps (name, owner_id, subscription_status, trial_ends_at)
     values (
@@ -1152,23 +1166,26 @@ drop trigger if exists staff_end_access on public.staff;
 create trigger staff_end_access after delete on public.staff
   for each row execute procedure public.end_access_with_record();
 
--- Inviting someone who already has a login but no camp lets them straight in.
-create or replace function public.join_existing_login()
-returns trigger language plpgsql security definer set search_path = public as $$
-declare person uuid;
+-- Someone who already has a login but no camp joins by opening their invite
+-- link while signed in. Returns false when the link isn't theirs to use.
+drop trigger if exists camp_invites_join_existing on public.camp_invites;
+drop function if exists public.join_existing_login();
+create or replace function public.accept_invite(p_token uuid)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare invite record;
 begin
-  select p.id into person from auth.users u join public.profiles p on p.id = u.id
-  where lower(u.email) = lower(new.email) and p.camp_id is null limit 1;
-  if person is not null then
-    update public.profiles set camp_id = new.camp_id, role = new.role where id = person;
-    update public.camp_invites set accepted_at = now() where id = new.id;
-  end if;
-  return null;
+  select i.id, i.camp_id, i.role into invite
+  from public.camp_invites i join auth.users u on lower(u.email) = lower(i.email)
+  where u.id = auth.uid() and i.token = p_token and i.accepted_at is null
+  for update of i;
+  if not found then return false; end if;
+  update public.profiles set camp_id = invite.camp_id, role = invite.role
+  where id = auth.uid() and camp_id is null;
+  if not found then return false; end if;
+  update public.camp_invites set accepted_at = now() where id = invite.id;
+  return true;
 end;
 $$;
-drop trigger if exists camp_invites_join_existing on public.camp_invites;
-create trigger camp_invites_join_existing after insert on public.camp_invites
-  for each row execute procedure public.join_existing_login();
 
 -- ---------------------------------------------------------------------------
 -- Chat safeguarding, enforced here and not only in the app: chats can't be
@@ -1236,11 +1253,11 @@ create trigger messages_stamp_author before insert on public.messages
 -- Nobody calls these directly. Triggers still run them.
 alter function public.set_updated_at() set search_path = public;
 revoke all on function public.handle_new_user(), public.forget_google_tokens(), public.record_email_decision(),
-  public.link_staff_login(), public.link_profile_to_staff(), public.join_existing_login(),
+  public.link_staff_login(), public.link_profile_to_staff(),
   public.end_access_with_record(), public.stamp_message_author()
   from public, anon, authenticated;
-revoke all on function public.remove_member(uuid), public.can_message_directly(uuid[]) from public, anon;
-grant execute on function public.remove_member(uuid), public.can_message_directly(uuid[]) to authenticated;
+revoke all on function public.remove_member(uuid), public.accept_invite(uuid), public.can_message_directly(uuid[]) from public, anon;
+grant execute on function public.remove_member(uuid), public.accept_invite(uuid), public.can_message_directly(uuid[]) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- The parent inbox. Parents write about health, payments and family matters, so

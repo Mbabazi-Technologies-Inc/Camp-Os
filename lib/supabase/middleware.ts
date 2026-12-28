@@ -7,6 +7,7 @@ import { DEMO_COOKIE } from "@/lib/demo/client";
 const PUBLIC_PATHS = [
   "/login",
   "/auth",
+  "/invite/",
   "/setup",
   "/privacy",
   "/terms",

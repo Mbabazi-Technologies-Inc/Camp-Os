@@ -8,6 +8,7 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { DEMO_COOKIE, DEMO_VIEW_AS_COOKIE } from "@/lib/demo/client";
 import { resetDemoData } from "@/lib/demo/store";
 import { field } from "@/lib/form";
+import { invitePath, parseInviteToken } from "@/lib/invite";
 import { appOrigin } from "@/lib/origin";
 import { MIN_PASSWORD } from "@/lib/password";
 import { safePath } from "@/lib/safe-path";
@@ -24,6 +25,12 @@ async function startDemoSession() {
     path: "/",
     maxAge: 60 * 60 * 24 * 7,
   });
+}
+
+/** Back to the invite, or to the sign-up form when there wasn't one. */
+function failSignUp(invite: string | null, message: string): never {
+  if (invite) redirect(`${invitePath(invite)}?error=${encodeURIComponent(message)}`);
+  fail("signup", "", message);
 }
 
 function fail(mode: string, redirectTo: string, message: string): never {
@@ -66,28 +73,29 @@ export async function signUp(formData: FormData) {
   const password = field(formData, "password");
   const fullName = field(formData, "fullName").trim();
   const campName = field(formData, "campName").trim();
+  const invite = parseInviteToken(field(formData, "invite"));
 
   if (!email || !password) {
-    fail("signup", "", "Enter your email and password.");
+    failSignUp(invite, "Enter your email and password.");
   }
   if (password.length < MIN_PASSWORD) {
-    fail("signup", "", `Use a password of at least ${MIN_PASSWORD} characters.`);
+    failSignUp(invite, `Use a password of at least ${MIN_PASSWORD} characters.`);
   }
 
   const supabase = await createClient();
-  // camp_name is picked up by the handle_new_user trigger, which either
-  // creates a camp with this name or joins a camp the email was invited to.
+  // The handle_new_user trigger reads these. It joins the invited camp when the
+  // token and the email both match, or creates a camp with this name.
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
     options: {
-      data: { full_name: fullName, camp_name: campName },
+      data: { full_name: fullName, camp_name: campName, ...(invite && { invite_token: invite }) },
       emailRedirectTo: `${await appOrigin()}/auth/confirm?next=/dashboard`,
     },
   });
 
   if (error) {
-    fail("signup", "", error.message);
+    failSignUp(invite, error.message);
   }
 
   if (!data.session) {

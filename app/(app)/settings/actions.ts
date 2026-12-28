@@ -98,7 +98,7 @@ export async function inviteMember(formData: FormData) {
   redirect(
     "/settings?notice=" +
       encodeURIComponent(
-        `Invite created. When ${email} signs up for ${brand.name} with that email, they'll join your camp automatically.`
+        `Invite created. Copy the link beside ${email} and send it to them. Only that link, used with that email, lets them in.`
       )
   );
 }

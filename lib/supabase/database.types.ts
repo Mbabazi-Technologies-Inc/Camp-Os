@@ -98,6 +98,8 @@ export interface Database {
           email: string;
           role: MemberRole;
           invited_by: string | null;
+          /** The secret in the invite link. Only directors can read it. */
+          token: string;
           accepted_at: string | null;
           created_at: string;
         };
@@ -446,6 +448,7 @@ export interface Database {
         Returns: { user_id: string; endpoint: string; p256dh: string; auth: string }[];
       };
       set_inbox_access: { Args: { p_user: string; p_allowed: boolean }; Returns: boolean };
+      accept_invite: { Args: { p_token: string }; Returns: boolean };
       remove_member: { Args: { p_user: string }; Returns: boolean };
       claim_ai_draft: { Args: { p_camp: string; p_daily: number; p_monthly: number }; Returns: boolean };
       remove_old_sensitive_text: { Args: { p_camp?: string | null }; Returns: number };
