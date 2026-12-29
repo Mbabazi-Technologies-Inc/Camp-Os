@@ -110,6 +110,7 @@ export async function saveEmailDraft(id: string, formData: FormData) {
 
   const done: string[] = [];
   let needsCopying = false;
+  let copied = false;
 
   if (status === "approved") {
     if (draft.source === "gmail" && draft.gmail_thread_id && draft.sender_email) {
@@ -130,7 +131,7 @@ export async function saveEmailDraft(id: string, formData: FormData) {
         needsCopying = true;
       }
     } else if (field(formData, "copied") === "yes") {
-      done.push("Copied. Paste it into your email.");
+      copied = true;
     } else {
       done.push("Approved. Copy the reply from here.");
       needsCopying = true;
@@ -185,7 +186,12 @@ export async function saveEmailDraft(id: string, formData: FormData) {
   const next = await nextToCheck(supabase, campId, id, draft.created_at);
   if (!next && intent === "skip") done.push("That's the only one waiting.");
   const target = next ? `/email-assistant/${next}` : "/email-assistant";
-  redirect(done.length ? withSaved(target, done.join(" ")) : target);
+  const params = new URLSearchParams();
+  // The next page looks up who the reply is for. Only the id goes in the address,
+  // because web addresses end up in server logs and a family's details must not.
+  if (copied) params.set("copied", id);
+  if (done.length) params.set("saved", done.join(" "));
+  redirect(params.size ? `${target}?${params}` : target);
 }
 
 export async function regenerateDraft(id: string, formData: FormData) {

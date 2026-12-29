@@ -7,6 +7,7 @@ import { ChevronDown, ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input, Label, Select, Textarea } from "@/components/ui/Field";
 import { DatePicker } from "@/components/ui/DatePicker";
+import { CopiedNotice } from "@/components/email/CopiedNotice";
 import { DraftSources, type DraftSource } from "@/components/email/DraftSources";
 import { bookingsDuring, type BookingDates, type GroupEnquiry } from "@/lib/enquiry";
 import { EMAIL_CATEGORY_LABELS, EMAIL_URGENCY_LABELS } from "@/lib/labels";
@@ -59,6 +60,7 @@ export function EmailCheck({
   total,
   skipHref,
   error,
+  copied,
   save,
   rewrite,
   remove,
@@ -83,6 +85,8 @@ export function EmailCheck({
   total: number;
   skipHref: string | null;
   error?: string;
+  /** Who the reply copied a moment ago is for. That email is no longer on screen. */
+  copied: string | null;
   save: Action;
   rewrite: Action;
   remove: Action;
@@ -143,6 +147,7 @@ export function EmailCheck({
         )}
       </div>
 
+      <CopiedNotice message={copied} />
       {error && <p role="alert" className="mb-5 rounded-2xl bg-danger-soft px-4 py-3 font-medium text-danger">{error}</p>}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] lg:gap-10">

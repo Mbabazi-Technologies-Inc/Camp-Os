@@ -8,6 +8,7 @@ import { ConfirmButton } from "@/components/ui/ConfirmButton";
 import { CopyButton } from "@/components/email/CopyButton";
 import { DraftSources } from "@/components/email/DraftSources";
 import { EmailCheck } from "@/components/email/EmailCheck";
+import { copiedMessage, senderLine } from "@/lib/email-sender";
 import { emailHeading, isPersonalEmail } from "@/lib/email-heading";
 import { formatDateRange, formatDueDate, formatRelativeTime } from "@/lib/dates";
 
@@ -20,10 +21,10 @@ export default async function EmailDraftPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; copied?: string }>;
 }) {
   const { id } = await params;
-  const { error } = await searchParams;
+  const { error, copied } = await searchParams;
   const { supabase, campId } = await requireInbox();
   const { data: draft } = await supabase
     .from("email_drafts")
@@ -35,7 +36,7 @@ export default async function EmailDraftPage({
   if (!draft) notFound();
 
   const who = draft.sender_name || draft.sender_email || "Someone";
-  const from = [draft.sender_name || draft.sender_email || "Pasted email", draft.subject, formatRelativeTime(draft.created_at)]
+  const from = [senderLine(draft) ?? "Pasted email", draft.subject, formatRelativeTime(draft.created_at)]
     .filter(Boolean)
     .join(", ");
   const personal = isPersonalEmail(draft);
@@ -89,7 +90,7 @@ export default async function EmailDraftPage({
     );
   }
 
-  const [{ data: waiting }, { data: groups }] = await Promise.all([
+  const [{ data: waiting }, { data: groups }, { data: copiedDraft }] = await Promise.all([
     supabase
       .from("email_drafts")
       .select("id, created_at")
@@ -103,6 +104,14 @@ export default async function EmailDraftPage({
           .eq("camp_id", campId)
           .neq("status", "cancelled")
       : Promise.resolve({ data: [] }),
+    copied
+      ? supabase
+          .from("email_drafts")
+          .select("sender_name, sender_email, subject")
+          .eq("id", copied)
+          .eq("camp_id", campId)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
   const queue = waiting ?? [];
   const index = Math.max(0, queue.findIndex((d) => d.id === draft.id));
@@ -136,6 +145,7 @@ export default async function EmailDraftPage({
       total={Math.max(1, queue.length)}
       skipHref={next ? `/email-assistant/${next.id}` : null}
       error={error}
+      copied={copiedDraft ? copiedMessage(copiedDraft) : null}
       save={saveEmailDraft.bind(null, draft.id)}
       rewrite={regenerateDraft.bind(null, draft.id)}
       remove={deleteEmailDraft.bind(null, draft.id)}
