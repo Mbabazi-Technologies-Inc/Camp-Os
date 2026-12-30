@@ -34,6 +34,9 @@ steps in order. Nothing is online until step 6.
 - Set up forwarding from a real Gmail inbox, and check **Confirm with Google** appears in
   Settings. It only does when Postmark reports the email as signed by Google.
 - Forward an email in, approve the reply, and see it on **For your board**.
+- Save two camp answers that are out of date: "Early bird: save $100 if paid by" a date last
+  month, and one about last summer's sessions. Email in asking for each. The reply must not
+  offer either as current; it should say the office will confirm.
 - Make a second camp and check neither can see the other.
 - Subscribe with a Stripe test card, cancel, then delete the test camp.
 
