@@ -176,7 +176,8 @@ subject, body and director instructions **before any model call**:
   numbers and banking details always; medical/incident terms whenever a sentence states them
   rather than asks, or with a personal/event marker ("my son…", pronouns, a first name next
   to a verb, "I have", a time); doses always; police, abuse, assault, harassment, sent home,
-  suspended, expelled always. Result: a code-written holding reply, high-or-higher urgency, a
+  suspended, expelled always; a family's own money troubles (a lost job, Ontario Works, their
+  income, a separation that affects the fee). Result: a code-written holding reply, high-or-higher urgency, a
   "Reply personally" task, and **no OpenAI call**.
 - **Tier 2**: the same topics asked as a general policy question ("Do campers need an
   EpiPen?"). Drafted normally, with a prompt note to answer only from the knowledge base and

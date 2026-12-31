@@ -18,13 +18,15 @@
 // email is tier 1 when it also points at a particular person or event: "my
 // son", he/she/his/her, a first name next to a verb ("Sam has", "was Leo"),
 // "I have", or a time reference ("last night", "on Saturday"). A few incident
-// words (police, abuse, sent home, ...) are always tier 1. When in doubt the
+// words (police, abuse, sent home, ...) are always tier 1. A family's own money
+// troubles (a lost job, Ontario Works, their income) follow the same split:
+// telling is tier 1, asking how fee help works is tier 2. When in doubt the
 // scan errs towards tier 1: a false positive costs one hand-written reply, a
 // false negative sends a child's details to a third party.
 
 import type { EmailCategory } from "@/lib/supabase/database.types";
 
-export type SensitiveKind = "medical" | "payment" | "incident";
+export type SensitiveKind = "medical" | "payment" | "incident" | "hardship";
 
 export interface SensitiveScan {
   /** Tier 1: keep away from the model; the director replies personally. */
@@ -90,6 +92,56 @@ const ALWAYS_PERSONAL_INCIDENT_PATTERNS: RegExp[] = [
   /\bpolice\b/i,
   /\bsent home\b/i,
 ];
+
+/**
+ * A family's money troubles. Asking about help with fees ("Do you offer
+ * financial assistance?") is not on the list: that is an everyday question.
+ */
+const HARDSHIP_PATTERNS: RegExp[] = [
+  // Work: "lost my job", "was laid off", "his hours were cut". "Out of work" needs a
+  // person before it, because "I get out of work at 5" is a pickup time.
+  /\b(lost|losing|lose)\s+(my|his|her|our|their|a)\s+([\w-]+\s+)?(jobs?|work|income)\b/i,
+  /\b(laid[- ]off|let go from|lay-?offs?|job loss|unemploy(ed|ment)|between jobs)\b/i,
+  /\b(been|am|are|is|was|were|i'?m|he'?s|she'?s|we'?re|currently)\s+out of work\b/i,
+  /\b(hours|shifts|wages|pay|salary)\s+(were|was|got|have been|has been|are being)\s+(cut|reduced)\b/i,
+  /\b(on|receiving|collecting|getting)\s+(EI|employment insurance)\b/i,
+  // Public assistance. Bare "welfare" is left out: camps write about animal and child welfare.
+  /\b(ontario works|odsp|disability support program|social assistance)\b/i,
+  /\bon\s+(welfare|disability|(a\s+)?(low|fixed|limited|single|reduced)[- ]income)\b/i,
+  /\b(use|using|used|rely on|relying on|going to)\s+(the|a|our local)\s+food bank\b/i,
+  // Not being able to pay. "Can't afford to miss it" is a figure of speech.
+  /\b((can'?t|cannot|couldn'?t|won'?t be able to|unable to|not able to|don'?t think (we|i) can|struggl\w+ to|hard to)\s+([a-z]+\s+){0,2}?afford|than\s+(we|i)\s+can\s+(\w+\s+)?afford)\b(?!\s+to\s+(miss|lose|wait|be)\b)/i,
+  /\b(can'?t|cannot|unable to|struggl\w+ to)\s+pay\s+(for\s+)?(it\s+|this\s+)?(the\s+|in\s+)?(full|whole|entire|all)\b/i,
+  /\b(money|cash|finances|family budget|household budget)(\s+(is|are|has been|have been|got|will be)|'s)\s+([a-z]+\s+){0,2}?(tight|short|stretched)\b/i,
+  /\b(financially\s+(tight|difficult|hard|strained|struggling)|(tight|struggl\w+|difficult|hard|(tough|hard|difficult|rough)\s+(year|time|month|winter))\s+financially|struggl\w+\s+with\s+(money|bills|the cost|rent))\b/i,
+  /\bfinancial\s+(hardships?|difficult(y|ies)|troubles?|struggles?|problems?|stress|situation|circumstances|crisis)\b/i,
+  /\b(behind on\s+(\w+\s+)?(rent|bills|mortgage|payments)|bankrupt(cy)?|evict(ed|ion)|foreclosure|paych(eck|eque) to paych(eck|eque)|(in|into)\s+(serious\s+|heavy\s+)?debt|our debts?|my debts?)\b/i,
+  // Income as this family's own fact.
+  /\b(my|our|his|her|their)\s+([\w-]+\s+){0,2}income\b(?!\s+tax)/i,
+  /\bincome\s+(has\s+|have\s+)?(dropped|fell|fallen|went down|gone down|decreased|been cut|was cut|is down)\b/i,
+  /\b(no income|(low|single|fixed)[- ]income\s+(family|families|household|households|home|parents?))\b/i,
+  /\bchild support\b/i,
+];
+
+/**
+ * Income figures and proof of income. "Do I need to send a Notice of Assessment?"
+ * asks how applying works, so these need a statement or an amount, not just an "I".
+ */
+const INCOME_PROOF_PATTERNS: RegExp[] = [
+  /\b(household|family|annual|yearly|net|gross|combined|total|taxable)\s+income\b(?!\s+tax)/i,
+  /\bnotices?\s+of\s+(re)?assessment\b/i,
+  /\b(pay\s?(stubs?|slips?)|proof of income)\b/i,
+  // Only when one is being sent: "a receipt for my tax return" is an everyday request.
+  /\b(attach\w*|enclos\w*|here (is|are)|sending)\s+([\w']+\s+){0,3}(tax returns?|T4s?)\b/i,
+];
+/** "income is $31,000", "income of about 45k". */
+const INCOME_AMOUNT = /\bincome\b[^.!?\n]{0,40}?(\$\s?\d|\b\d{2,3},\d{3}\b|\b\d{5,6}\b|\b\d{2,3}\s?k\b)/i;
+
+/** A family change that is private once money is part of the same email. */
+const FAMILY_CHANGE =
+  /\b((going|went|gone) through\s+(a|my|our|the)\s+([\w-]+\s+)?(separation|divorce)|(my|our|the|recent|a)\s+(separation|divorce)|(recently|newly|i am|i'?m|we are|we'?re)\s+(now\s+|recently\s+|newly\s+|just\s+)?(separated|divorced|widowed)|my ex\b|(husband|wife|spouse|partner)\s+(left|died|passed away)|single\s+(mom|mum|mother|dad|father|parent))\b/i;
+const MONEY_WORDS =
+  /\b(money|afford|pay|paying|payments?|instal?ments?|fees?|cost|costs|financial(ly)?|subsid(y|ies)|bursar(y|ies)|discount|assistance)\b/i;
 
 const FAMILY_NOUNS =
   "son|sons|daughter|daughters|child|children|kid|kids|boy|boys|girl|girls|twins|camper|campers|grandson|granddaughter|niece|nephew|stepson|stepdaughter";
@@ -787,6 +839,19 @@ export function scanEmail(input: {
     add("incident", personal || hasStatementAbout(statementText, INCIDENT_PATTERNS));
   }
 
+  // Telling us about money troubles is tier 1; asking how fee help works is not.
+  // Last on purpose: when an email also has medical details, those pick its category.
+  const hardship = HARDSHIP_PATTERNS.some((re) => re.test(text));
+  const proof = INCOME_PROOF_PATTERNS.some((re) => re.test(text));
+  if (INCOME_AMOUNT.test(text) || (FAMILY_CHANGE.test(text) && MONEY_WORDS.test(text))) add("hardship", true);
+  else if (hardship || proof) {
+    add(
+      "hardship",
+      (hardship && (personal || hasStatementAbout(statementText, HARDSHIP_PATTERNS))) ||
+        (proof && hasStatementAbout(statementText, INCOME_PROOF_PATTERNS))
+    );
+  }
+
   return { sensitive: kinds.length > 0, kinds, policyTopics };
 }
 
@@ -794,12 +859,14 @@ const KIND_TO_CATEGORY: Record<SensitiveKind, EmailCategory> = {
   medical: "medical",
   payment: "billing",
   incident: "behavior",
+  hardship: "billing",
 };
 
 const KIND_WORDS: Record<SensitiveKind, string> = {
   medical: "medical",
   payment: "payment",
   incident: "incident or discipline",
+  hardship: "financial",
 };
 
 /** Category for a sensitive email: the first kind found wins. */

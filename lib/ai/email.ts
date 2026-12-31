@@ -112,8 +112,8 @@ export function buildKnowledgeBase(
  * never invites the family to email private details.
  */
 export const POLICY_QUESTION_NOTE =
-  "NOTE: This is a general question about camp policy on a sensitive topic (health, payment or incidents). " +
-  "Answer only from the camp knowledge base. Do not ask the sender to email a child's health, payment or " +
+  "NOTE: This is a general question about camp policy on a sensitive topic (health, payment, money troubles or incidents). " +
+  "Answer only from the camp knowledge base. Do not ask the sender to email a child's health, payment, family income or " +
   "incident details; if they need to share any, point them to the camp's forms or to a phone call with the director.";
 
 /** The analysis returned for an email the guard flagged; built without the model. */
@@ -155,8 +155,8 @@ export async function analyzeAndDraftEmail(input: {
   /** Who handles health, meals and payments; the holding reply points to them. */
   contacts?: CampContacts;
 }): Promise<EmailAnalysis> {
-  // Sensitive-content guard, tier 1: a family's own medical, payment and
-  // incident details never go to the model. The director handles these
+  // Sensitive-content guard, tier 1: a family's own medical, payment, money
+  // and incident details never go to the model. The director handles these
   // personally. General policy questions (tier 2) are drafted as usual.
   const scan = scanEmail({
     subject: input.subject,

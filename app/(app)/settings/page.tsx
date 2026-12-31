@@ -213,7 +213,7 @@ export default async function SettingsPage({
 
         <SectionCard
           title="Private emails"
-          description="Emails with a family's health, payment or incident details are never sent to the AI. You can also have their text removed once they're dealt with."
+          description="Emails with a family's health, payment, money-trouble or incident details are never sent to the AI. You can also have their text removed once they're dealt with."
         >
           <form action={updateRetention} className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="flex-1">

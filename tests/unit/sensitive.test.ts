@@ -706,3 +706,83 @@ test("a container holding a medicine is a dose", () => {
     assert.equal(scanForSensitiveContent(ok).sensitive, false, ok);
   }
 });
+
+test("a family's own money troubles are tier 1", () => {
+  for (const text of [
+    // The four made-up emails Research found going to the AI (31 Dec).
+    "I lost my job in November and we can't afford the full fee this year. Is there any help for my daughter Ava to come to camp?",
+    "We are on Ontario Works and my husband was laid off. Our household income is $31,000.",
+    "I'm going through a separation and money is very tight. Could we pay in smaller instalments?",
+    "Our income dropped this year. I attached our Notice of Assessment.",
+    // Other ways of saying it, including without apostrophes and with curly ones.
+    "We cant afford camp this summer.",
+    "We can\u2019t really afford both sessions.",
+    "It is more than we can afford right now.",
+    "My hours were cut in the fall. Do you have payment plans?",
+    "He's been out of work since May.",
+    "I receive ODSP. Is there a discount?",
+    "Things are tight financially this year.",
+    "Is there help if a family's income is about 45k?",
+    "Household income: 38,500. Two kids.",
+    "I'm a single mom. Is there any help with the fee?",
+    "Notice of Assessment attached.",
+    "I was let go from work in October. Could we get help with the fee?",
+    "We're a low-income family. Any bursaries?",
+    "It's been a tough year financially.",
+    "I have attached our tax return for the subsidy.",
+    "Money's tight, can we skip the deposit?",
+    "We are behind on rent and hoping for a subsidy.",
+  ]) {
+    assert.deepEqual(scanForSensitiveContent(text).kinds, ["hardship"], text);
+  }
+});
+
+test("asking how fee help works is still drafted", () => {
+  for (const text of [
+    "Do you offer financial assistance, and how do I apply?",
+    "Do you offer financial help, and how do I apply?",
+    "Is there a subsidy or bursary for my daughter?",
+    "Can we pay in instalments?",
+    "Do you have spots for low-income families?",
+    "What is the household income limit for the subsidy?",
+    "Do I need to send a Notice of Assessment with the form?",
+    "Do you help families who can't afford the full fee?",
+    "Are families on Ontario Works eligible for the subsidy?",
+  ]) {
+    const scan = scanForSensitiveContent(text);
+    assert.deepEqual(scan.kinds, [], text);
+  }
+  assert.deepEqual(scanForSensitiveContent("Are families on Ontario Works eligible for the subsidy?").policyTopics, ["hardship"]);
+});
+
+test("everyday emails that share words with money troubles are not flagged", () => {
+  for (const text of [
+    "I get out of work at 5, so can I pick up at 5:30?",
+    "We can't afford to miss the first day. When does registration open?",
+    "Will campers be separated by age? And when is the fee due?",
+    "Our youth group is collecting for the food bank in July.",
+    "I'm having trouble paying online. The portal shows an error.",
+    "Do you teach animal welfare at the farm program?",
+    "Our church has 40 people and wants to book a weekend. What does it cost?",
+    "Can I get a receipt for our income tax?",
+    "Is tuck shop money limited to $20?",
+    "I need the receipt for my tax return, please.",
+    "Boys and girls are separated at night, right? And what are the fees?",
+  ]) {
+    assert.deepEqual(scanForSensitiveContent(text).kinds, [], text);
+  }
+});
+
+test("a money-trouble email gets a holding reply, sorted as billing", async () => {
+  const analysis = await analyzeAndDraftEmail({
+    originalEmail: "I lost my job in November and we can't afford the fee for Ava.",
+    senderName: "Jo",
+    knowledgeBase: [],
+    contacts: { billing_contact: "office@camp.ca" },
+  });
+  assert.deepEqual(analysis.sensitive, ["hardship"]);
+  assert.equal(analysis.category, "billing");
+  assert.match(analysis.summary, /financial details.*Not sent to the AI/);
+  assert.match(analysis.draft, /Payments: office@camp\.ca/);
+  assert.doesNotMatch(analysis.draft, /job|afford|Ava/);
+});

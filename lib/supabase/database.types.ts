@@ -36,7 +36,7 @@ export type EmailUrgency = "low" | "medium" | "high" | "urgent";
 export type EmailDraftStatus = "pending" | "approved" | "dismissed";
 export type EmailSource = "manual" | "gmail" | "forward";
 export type GoogleService = "gmail" | "calendar";
-export type SensitiveKindName = "medical" | "payment" | "incident";
+export type SensitiveKindName = "medical" | "payment" | "incident" | "hardship";
 export type DraftProblem = "limit" | "failed" | "paused";
 export type SubscriptionStatus = "trialing" | "active" | "past_due" | "canceled";
 

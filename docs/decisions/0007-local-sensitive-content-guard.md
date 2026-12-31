@@ -24,3 +24,10 @@ a third party.
   measuring on a labelled set of real anonymised parent emails from the pilot.
 - Some policy questions will over-flag (e.g. "her inhaler"), costing a hand-written reply.
 - Follow-ups: persist the flag (#18), badge (#17), routing contacts (#24).
+
+## Added 31 Dec 2026 (#82)
+A fourth kind, `hardship`: a family's own money troubles. Telling us ("I lost my job",
+"we are on Ontario Works", an income) is tier 1. Asking whether fee help exists, or how to
+apply, is drafted as usual. Proof-of-income words need a statement, because "Do I need to
+send a Notice of Assessment?" is about the process. It is still words and patterns in
+English, so some phrasings will slip through.

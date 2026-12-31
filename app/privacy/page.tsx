@@ -28,7 +28,8 @@ export default function PrivacyPage() {
       <Clause title="What the AI sees">
         <p>To write a reply, we send OpenAI the email, its subject, the sender&apos;s name and the camp&apos;s own answers that fit.</p>
         <p>
-          First, we check each email on our own server for a family&apos;s health, payment or incident details. When we find
+          First, we check each email on our own server for a family&apos;s health, payment or incident details, and
+          for money troubles such as a lost job or their income. When we find
           them, that email isn&apos;t sent to OpenAI, and the camp replies personally. The check looks for words and patterns, so
           it can miss something. Camper, family and staff records and team chat are never sent to OpenAI.
         </p>

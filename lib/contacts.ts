@@ -37,6 +37,6 @@ export function contactLines(kinds: string[], text: string, contacts: CampContac
     if (contacts.dietary_contact && DIETARY.test(text)) lines.push(`Meals and allergies: ${contacts.dietary_contact}`);
     if (contacts.health_contact) lines.push(`Health and medication: ${contacts.health_contact}`);
   }
-  if (kinds.includes("payment") && contacts.billing_contact) lines.push(`Payments: ${contacts.billing_contact}`);
+  if ((kinds.includes("payment") || kinds.includes("hardship")) && contacts.billing_contact) lines.push(`Payments: ${contacts.billing_contact}`);
   return lines;
 }
