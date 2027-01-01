@@ -737,6 +737,72 @@ test("a family's own money troubles are tier 1", () => {
   }
 });
 
+test("softer ways of saying money is tight are tier 1 too", () => {
+  for (const text of [
+    // Public quotes collected by Research (1 Jan).
+    "It's basically impossible to afford these camps on top of it.",
+    "I would not have been able to afford it without the help.",
+    "Thank you for easing the burden of expenses that we have, like the rest of the world.",
+    // Made up by Research (1 Jan).
+    "We just can't swing the full price this year.",
+    "Camp is out of our budget this year. Is there anything you can do?",
+    "We're on a tight budget. Could we spread the payments out?",
+    "I'm on maternity leave until June, so we are down to one income. Can we pay later?",
+    "We're a one-income family and the fee is a stretch for us.",
+    "With groceries and gas it's basically impossible to afford camp for both kids.",
+    "My husband isn't working right now. Is there any help with the fee?",
+    "We're having trouble making ends meet and may have to pull Sam out of camp.",
+    "We may have to cancel because the cost is too much for us right now.",
+    "We arrived in Canada in May and I have not found work yet. Is there a lower fee?",
+    // Each fee-dependent phrase on its own, without apostrophes, and a budget
+    // that is the family's even though a school is mentioned.
+    "The fee is a stretch for us.",
+    "We cant swing camp this summer.",
+    "I'm not working at the moment. Could we pay in instalments?",
+    "Our budget is really tight this year.",
+    "We simply don't have the money for two weeks.",
+    "I can only afford one week.",
+    "Times are hard for our family right now. Is there any help with the cost?",
+    "We're struggling since the rent went up. Could we get a lower price?",
+    "I've been off work since the strike started. Can the deposit wait? The fee is due Friday.",
+    "My wife's contract ended in December, could we pay monthly?",
+    "With the cost of everything, we might not be able to send both kids.",
+    "Our family is on a tight budget and our school suggested your camp.",
+  ]) {
+    assert.deepEqual(scanForSensitiveContent(text).kinds, ["hardship"], text);
+  }
+});
+
+test("everyday emails that share words with the softer phrases are still drafted", () => {
+  for (const text of [
+    // Research's seven everyday questions (1 Jan).
+    "Do you have a payment plan?",
+    "Is there a sibling discount?",
+    "What is the total cost for two weeks?",
+    "How do I apply for the camper fund?",
+    "Can we pay in instalments?",
+    "Our school has a $4,000 budget for the trip. What can you offer?",
+    "I'm on maternity leave, so I can do drop-off at any time.",
+    // Near misses.
+    "Our church is on a tight budget. What does a weekend cost for 40 people?",
+    "My son can't swing a bat yet. Is baseball included in the fee?",
+    "I'm not working on Friday, so I can drop off early. Is the deposit due then?",
+    "The payment page isn't working. How do I pay the deposit?",
+    "I haven't found a job for the summer. Do you pay counsellors?",
+    "Is the canoe trip too much for us beginners?",
+    "Do you help one-income families?",
+    "We are not working with a travel agent. What are the fees?",
+    "We might not be able to register until May. Will the early price still apply?",
+    "I may not be able to send the form before Friday. Is the deposit still due?",
+    "We don't have much cash on hand at drop-off, do you take cards?",
+    "Things are tough right now with his homesickness, can we call him?",
+    "I'm off work for the summer and can volunteer. Is there a discount for volunteers?",
+    "We're struggling to open the payment page. What is the deposit?",
+  ]) {
+    assert.deepEqual(scanForSensitiveContent(text).kinds, [], text);
+  }
+});
+
 test("asking how fee help works is still drafted", () => {
   for (const text of [
     "Do you offer financial assistance, and how do I apply?",

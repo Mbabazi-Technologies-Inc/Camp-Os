@@ -121,7 +121,45 @@ const HARDSHIP_PATTERNS: RegExp[] = [
   /\bincome\s+(has\s+|have\s+)?(dropped|fell|fallen|went down|gone down|decreased|been cut|was cut|is down)\b/i,
   /\b(no income|(low|single|fixed)[- ]income\s+(family|families|household|households|home|parents?))\b/i,
   /\bchild support\b/i,
+  // Softer ways of saying it, from public interviews and thank-you letters. A list
+  // like this misses most new wordings (see docs/decisions/0007), so /privacy says so.
+  /\bimpossible\s+(for\s+(us|me)\s+)?to\s+afford\b/i,
+  /\b(not|\w+n'?t)\s+(have\s+been|be|been)\s+able\s+to\s+afford\b/i,
+  /\b(mak(e|ing)\s+ends\s+meet|financial\s+burden|burden\s+of\s+(\w+\s+){0,2}(expenses|costs?|bills|fees?))\b/i,
+  /\b(one|1)[- ]income\s+(family|families|household|households|home)\b/i,
+  /\b(down to|on|only|just|have|with)\s+(just\s+|only\s+)?(one|1)\s+income\b/i,
+  /\b(we|i)\s+(just\s+|really\s+|simply\s+)?(can'?t|cannot|couldn'?t|won'?t be able to)\s+(\w+\s+)?swing\s+(it|this|that|both|camp)\b/i,
+  /\b(don'?t|do not|didn'?t|won'?t|can'?t)\s+(\w+\s+)?have\s+(the|enough|any)\s+(\w+\s+)?(money|funds)\b/i,
+  /\b(we|i)\s+(can|could)\s+(only|just|barely|hardly)\s+(\w+\s+)?afford\b/i,
+  /\btimes\s+(are|have been|got)\s+(\w+\s+)?(hard|tough|difficult|tight)\b/i,
 ];
+
+/** Phrases that mean money trouble only when the email is also about the fee. */
+const HARDSHIP_WITH_FEE_PATTERNS: RegExp[] = [
+  /\b(can'?t|cannot|couldn'?t|won'?t be able to)\s+(\w+\s+)?swing\b(?!\s+(a|the|his|her|their)\s+(\w+\s+)?(bat|racket|racquet|club|axe)\b)/i,
+  // "I'm not working on Friday" is about a pickup, not about work.
+  /\b(husband|wife|spouse|partner|i|we|he|she)('?m|'?s|'?re|\s+am|\s+is|\s+are)?\s*(\s(not|currently not)|\s?(is|are)n'?t)\s+(currently\s+)?working\b(?!\s+(on|with|out|that|this|today|tomorrow|until|late|weekends?|(mon|tues|wednes|thurs|fri|satur|sun)day)\b)/i,
+  /\b(haven'?t|have not|hasn'?t|has not|can'?t|cannot|couldn'?t)\s+(yet\s+)?(found|find|been able to find)\s+(a\s+|any\s+)?(\w+\s+)?(work|jobs?)\b/i,
+  /\btoo\s+(much|expensive|high|steep|pricey|costly)\s+for\s+(us|me|our family|my family|our household)\b/i,
+  /\ba\s+(\w+\s+)?(stretch|strain|struggle)\s+(for|on)\s+(us|me|our|my)\b/i,
+  /\b(we|i)('re|'m|\s+are|\s+am|\s+have been|'ve been)\s+(\w+\s+)?(struggling|stretched)\b(?!\s+(to\s+(find|open|log|load|see|fill|complete|download|decide)|with\s+(the|your|this)\s+(\w+\s+)?(form|portal|website|site|page|login|link))\b)/i,
+  /\b(been\s+|am\s+|i'?m\s+|is\s+|he'?s\s+|she'?s\s+)off\s+work\s+(since|because|due)\b/i,
+  /\b(my|our|his|her)\s+(\w+'?s\s+)?(contract|job|position)\s+(\w+\s+)?(ended|ends|ending|was cut|is ending|was eliminated)\b/i,
+  /\b(rent|mortgage|bills|groceries)\s+(\w+\s+)?(went up|gone up|going up|increased|doubled)\b/i,
+  /\b(may|might|will|would)\s+not\s+be\s+able\s+to\s+send\s+(both|him|her|them|our|my|the\s+(kids|children|boys|girls))\b/i,
+];
+// Bare "pay" is left out: "do you pay counsellors?" comes from a job seeker.
+const FEE_WORDS =
+  /\b(fees?|costs?|prices?|priced|tuition|deposit|afford|payments?|instal?ments?|discount|subsid(y|ies)|bursar(y|ies)|financial(ly)?|expensive|pay\s+(for|later|in|over|less|the|it|monthly))\b/i;
+
+/** A family's budget. A school or church asking about a trip has one too. */
+const BUDGET_PATTERNS: RegExp[] = [
+  /\b(out of|outside( of)?|beyond|over|above|not in|isn'?t in|more than)\s+(our|my|the)\s+(\w+\s+)?budget\b/i,
+  /\b(tight|limited|strict|small|stretched)\s+(\w+\s+)?budget\b/i,
+  /\bbudget('s|\s+(is|has been|got|gets|will be))\s+(\w+\s+){0,2}?(tight|limited|stretched|small)\b/i,
+];
+const GROUP_BOOKING =
+  /\b(our|my|the|a|for)\s+([\w-]+\s+){0,2}(school|class|church|youth group|group|team|troop|congregation|club|organi[sz]ation|non-?profit|company|students)\b/i;
 
 /**
  * Income figures and proof of income. "Do I need to send a Notice of Assessment?"
@@ -145,6 +183,16 @@ const MONEY_WORDS =
 
 const FAMILY_NOUNS =
   "son|sons|daughter|daughters|child|children|kid|kids|boy|boys|girl|girls|twins|camper|campers|grandson|granddaughter|niece|nephew|stepson|stepdaughter";
+
+const OWN_FAMILY = new RegExp(`\\b(my|our)\\s+(\\w+\\s+)?(${FAMILY_NOUNS}|family|husband|wife|household)\\b`, "i");
+
+/** The money-trouble phrases that count for this email. */
+function hardshipPatternsFor(text: string): RegExp[] {
+  const patterns = [...HARDSHIP_PATTERNS];
+  if (FEE_WORDS.test(text)) patterns.push(...HARDSHIP_WITH_FEE_PATTERNS);
+  if (!GROUP_BOOKING.test(text) || OWN_FAMILY.test(text)) patterns.push(...BUDGET_PATTERNS);
+  return patterns;
+}
 
 /** Signs the email is about a particular person rather than camp policy. */
 const PERSONAL_PATTERNS: RegExp[] = [
@@ -841,13 +889,14 @@ export function scanEmail(input: {
 
   // Telling us about money troubles is tier 1; asking how fee help works is not.
   // Last on purpose: when an email also has medical details, those pick its category.
-  const hardship = HARDSHIP_PATTERNS.some((re) => re.test(text));
+  const hardshipPatterns = hardshipPatternsFor(text);
+  const hardship = hardshipPatterns.some((re) => re.test(text));
   const proof = INCOME_PROOF_PATTERNS.some((re) => re.test(text));
   if (INCOME_AMOUNT.test(text) || (FAMILY_CHANGE.test(text) && MONEY_WORDS.test(text))) add("hardship", true);
   else if (hardship || proof) {
     add(
       "hardship",
-      (hardship && (personal || hasStatementAbout(statementText, HARDSHIP_PATTERNS))) ||
+      (hardship && (personal || hasStatementAbout(statementText, hardshipPatterns))) ||
         (proof && hasStatementAbout(statementText, INCOME_PROOF_PATTERNS))
     );
   }

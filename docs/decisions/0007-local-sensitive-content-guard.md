@@ -31,3 +31,13 @@ A fourth kind, `hardship`: a family's own money troubles. Telling us ("I lost my
 apply, is drafted as usual. Proof-of-income words need a statement, because "Do I need to
 send a Notice of Assessment?" is about the process. It is still words and patterns in
 English, so some phrasings will slip through.
+
+## Added 1 Jan 2027 (#82)
+Research's softer wordings ("out of our budget", "down to one income") were added. Some count
+only when the email also mentions the fee, and a group booking's budget doesn't count. To see
+whether the list generalises, we wrote ten new made-up emails after adding Research's: it held
+one. We added the gaps worth covering and wrote ten more: it held none. So treat this as a check
+for known wordings, not as protection that catches most of these emails. Adding phrases also
+starts to hold everyday emails. Measure on real anonymised emails before adding many more, and
+weigh a broader rule (hold any request for a lower fee that also tells us something about the
+family), which would hold more everyday emails too.
