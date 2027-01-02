@@ -1225,8 +1225,9 @@ drop policy if exists "Members post in their camp" on public.messages;
 create policy "Members post in their camp" on public.messages
   for insert with check (
     camp_id = public.user_camp_id()
-    and case when author_id is null then kind = 'system'
-             else author_id = auth.uid() and (kind = 'user' or (kind = 'announcement' and public.is_camp_director())) end
+    -- "Camp office" notices (kind 'system', no author) come only from the server.
+    and author_id = auth.uid()
+    and (kind = 'user' or (kind = 'announcement' and public.is_camp_director()))
     and exists (
       select 1 from public.channels c
       where c.id = channel_id and c.camp_id = messages.camp_id
@@ -1236,9 +1237,7 @@ create or replace function public.stamp_message_author()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if auth.uid() is null then return new; end if;
-  if new.author_id is null then
-    new.author_name := 'Camp office';
-  elsif new.author_id = auth.uid() then
+  if new.author_id = auth.uid() then
     new.author_name := coalesce(
       (select nullif(trim(full_name), '') from public.profiles where id = auth.uid()),
       (select email from auth.users where id = auth.uid()), 'Staff');

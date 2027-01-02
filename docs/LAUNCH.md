@@ -14,6 +14,8 @@ steps in order. Nothing is online until step 6.
 2. **AI (OpenAI).** Make a key with a monthly spending limit. Then paste several made-up
    emails of each kind, including group bookings, and read the replies: the live writer
    has only been tested with stand-in answers.
+   OpenAI can keep misuse logs for up to 30 days. Turning that off (zero data retention)
+   needs its sales team's approval, so don't promise it to a camp.
 3. **Forwarded email (Postmark).** Receiving email needs its Pro plan or higher. Skip this
    while camps paste emails in. Make an inbound server, point an inbound domain's MX
    record at it, and set the webhook address shown in `.env.example`.

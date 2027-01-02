@@ -2,6 +2,7 @@ import { cache } from "react";
 import { requireCamp, type CampContext } from "@/lib/auth";
 import { campISODate } from "@/lib/dates";
 import { isSupabaseConfigured } from "@/lib/env";
+import { createServerStore } from "@/lib/supabase/admin";
 import type { Database } from "@/lib/supabase/database.types";
 
 type Channel = Database["public"]["Tables"]["channels"]["Row"];
@@ -113,14 +114,27 @@ export const ensureGroupChannels = cache(async () => {
   }
 });
 
+/**
+ * Posts a "Camp office" notice. The database refuses these from a signed-in
+ * person, so staff can't make one up, and only the server can write them. The
+ * person's own client is asked first: they must be able to see the channel.
+ */
 export async function postSystemMessage(supabase: Supabase, campId: string, channelId: string, body: string) {
-  await supabase.from("messages").insert({
+  const { data: channel } = await supabase
+    .from("channels")
+    .select("id")
+    .eq("id", channelId)
+    .eq("camp_id", campId)
+    .maybeSingle();
+  if (!channel) return;
+  const { error } = await createServerStore().from("messages").insert({
     camp_id: campId,
     channel_id: channelId,
     author_name: "Camp office",
     kind: "system",
     body,
   });
+  if (error) console.error("Couldn't post a camp office notice:", error.code);
 }
 
 /** Posts in a retreat group's channel, if it has one. */

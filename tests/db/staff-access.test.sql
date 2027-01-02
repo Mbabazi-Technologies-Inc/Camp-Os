@@ -123,6 +123,10 @@ begin
     'insert into public.messages (camp_id, channel_id, author_id, kind, body) values (%L, %L, auth.uid(), ''announcement'', ''x'')', c, office));
   perform public._refused('an unsigned message', format(
     'insert into public.messages (camp_id, channel_id, author_name, body) values (%L, %L, ''Dir C'', ''x'')', c, office));
+  perform public._refused('a made-up camp office notice', format(
+    'insert into public.messages (camp_id, channel_id, author_name, kind, body) values (%L, %L, ''Camp office'', ''system'', ''x'')', c, office));
+  perform public._refused('a signed camp office notice', format(
+    'insert into public.messages (camp_id, channel_id, author_id, kind, body) values (%L, %L, auth.uid(), ''system'', ''x'')', c, office));
   insert into public.messages (camp_id, channel_id, author_id, author_name, body) values (c, office, auth.uid(), 'Dir C', 'named');
   if (select author_name from public.messages where body = 'named') <> 'Sam Summer' then
     raise exception 'staff posted under another name';
@@ -131,6 +135,19 @@ begin
   perform public._refused('staff removing someone', 'select public.remove_member(''cccccccc-0000-0000-0000-000000000003'')');
 end $$;
 commit;
+
+-- The app's own server still posts "Camp office" notices.
+begin;
+set local role service_role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+insert into public.messages (camp_id, channel_id, author_name, kind, body)
+select c, (select id from public.channels where name = 'office' and camp_id = c), 'Camp office', 'system', 'from the server' from public._cd;
+commit;
+do $$ begin
+  if (select author_name from public.messages where body = 'from the server' and kind = 'system') is distinct from 'Camp office' then
+    raise exception 'the server could not post a camp office notice';
+  end if;
+end $$;
 
 -- The parent inbox: closed to staff until their own director opens it.
 insert into public.email_drafts (camp_id, original_email, subject) select c, 'from a parent', 'C mail' from public._cd;
