@@ -706,3 +706,149 @@ test("a container holding a medicine is a dose", () => {
     assert.equal(scanForSensitiveContent(ok).sensitive, false, ok);
   }
 });
+
+test("a family's own money troubles are tier 1", () => {
+  for (const text of [
+    // The four made-up emails Research found going to the AI (31 Dec).
+    "I lost my job in November and we can't afford the full fee this year. Is there any help for my daughter Ava to come to camp?",
+    "We are on Ontario Works and my husband was laid off. Our household income is $31,000.",
+    "I'm going through a separation and money is very tight. Could we pay in smaller instalments?",
+    "Our income dropped this year. I attached our Notice of Assessment.",
+    // Other ways of saying it, including without apostrophes and with curly ones.
+    "We cant afford camp this summer.",
+    "We can\u2019t really afford both sessions.",
+    "It is more than we can afford right now.",
+    "My hours were cut in the fall. Do you have payment plans?",
+    "He's been out of work since May.",
+    "I receive ODSP. Is there a discount?",
+    "Things are tight financially this year.",
+    "Is there help if a family's income is about 45k?",
+    "Household income: 38,500. Two kids.",
+    "I'm a single mom. Is there any help with the fee?",
+    "Notice of Assessment attached.",
+    "I was let go from work in October. Could we get help with the fee?",
+    "We're a low-income family. Any bursaries?",
+    "It's been a tough year financially.",
+    "I have attached our tax return for the subsidy.",
+    "Money's tight, can we skip the deposit?",
+    "We are behind on rent and hoping for a subsidy.",
+  ]) {
+    assert.deepEqual(scanForSensitiveContent(text).kinds, ["hardship"], text);
+  }
+});
+
+test("softer ways of saying money is tight are tier 1 too", () => {
+  for (const text of [
+    // Public quotes collected by Research (1 Jan).
+    "It's basically impossible to afford these camps on top of it.",
+    "I would not have been able to afford it without the help.",
+    "Thank you for easing the burden of expenses that we have, like the rest of the world.",
+    // Made up by Research (1 Jan).
+    "We just can't swing the full price this year.",
+    "Camp is out of our budget this year. Is there anything you can do?",
+    "We're on a tight budget. Could we spread the payments out?",
+    "I'm on maternity leave until June, so we are down to one income. Can we pay later?",
+    "We're a one-income family and the fee is a stretch for us.",
+    "With groceries and gas it's basically impossible to afford camp for both kids.",
+    "My husband isn't working right now. Is there any help with the fee?",
+    "We're having trouble making ends meet and may have to pull Sam out of camp.",
+    "We may have to cancel because the cost is too much for us right now.",
+    "We arrived in Canada in May and I have not found work yet. Is there a lower fee?",
+    // Each fee-dependent phrase on its own, without apostrophes, and a budget
+    // that is the family's even though a school is mentioned.
+    "The fee is a stretch for us.",
+    "We cant swing camp this summer.",
+    "I'm not working at the moment. Could we pay in instalments?",
+    "Our budget is really tight this year.",
+    "We simply don't have the money for two weeks.",
+    "I can only afford one week.",
+    "Times are hard for our family right now. Is there any help with the cost?",
+    "We're struggling since the rent went up. Could we get a lower price?",
+    "I've been off work since the strike started. Can the deposit wait? The fee is due Friday.",
+    "My wife's contract ended in December, could we pay monthly?",
+    "With the cost of everything, we might not be able to send both kids.",
+    "Our family is on a tight budget and our school suggested your camp.",
+  ]) {
+    assert.deepEqual(scanForSensitiveContent(text).kinds, ["hardship"], text);
+  }
+});
+
+test("everyday emails that share words with the softer phrases are still drafted", () => {
+  for (const text of [
+    // Research's seven everyday questions (1 Jan).
+    "Do you have a payment plan?",
+    "Is there a sibling discount?",
+    "What is the total cost for two weeks?",
+    "How do I apply for the camper fund?",
+    "Can we pay in instalments?",
+    "Our school has a $4,000 budget for the trip. What can you offer?",
+    "I'm on maternity leave, so I can do drop-off at any time.",
+    // Near misses.
+    "Our church is on a tight budget. What does a weekend cost for 40 people?",
+    "My son can't swing a bat yet. Is baseball included in the fee?",
+    "I'm not working on Friday, so I can drop off early. Is the deposit due then?",
+    "The payment page isn't working. How do I pay the deposit?",
+    "I haven't found a job for the summer. Do you pay counsellors?",
+    "Is the canoe trip too much for us beginners?",
+    "Do you help one-income families?",
+    "We are not working with a travel agent. What are the fees?",
+    "We might not be able to register until May. Will the early price still apply?",
+    "I may not be able to send the form before Friday. Is the deposit still due?",
+    "We don't have much cash on hand at drop-off, do you take cards?",
+    "Things are tough right now with his homesickness, can we call him?",
+    "I'm off work for the summer and can volunteer. Is there a discount for volunteers?",
+    "We're struggling to open the payment page. What is the deposit?",
+  ]) {
+    assert.deepEqual(scanForSensitiveContent(text).kinds, [], text);
+  }
+});
+
+test("asking how fee help works is still drafted", () => {
+  for (const text of [
+    "Do you offer financial assistance, and how do I apply?",
+    "Do you offer financial help, and how do I apply?",
+    "Is there a subsidy or bursary for my daughter?",
+    "Can we pay in instalments?",
+    "Do you have spots for low-income families?",
+    "What is the household income limit for the subsidy?",
+    "Do I need to send a Notice of Assessment with the form?",
+    "Do you help families who can't afford the full fee?",
+    "Are families on Ontario Works eligible for the subsidy?",
+  ]) {
+    const scan = scanForSensitiveContent(text);
+    assert.deepEqual(scan.kinds, [], text);
+  }
+  assert.deepEqual(scanForSensitiveContent("Are families on Ontario Works eligible for the subsidy?").policyTopics, ["hardship"]);
+});
+
+test("everyday emails that share words with money troubles are not flagged", () => {
+  for (const text of [
+    "I get out of work at 5, so can I pick up at 5:30?",
+    "We can't afford to miss the first day. When does registration open?",
+    "Will campers be separated by age? And when is the fee due?",
+    "Our youth group is collecting for the food bank in July.",
+    "I'm having trouble paying online. The portal shows an error.",
+    "Do you teach animal welfare at the farm program?",
+    "Our church has 40 people and wants to book a weekend. What does it cost?",
+    "Can I get a receipt for our income tax?",
+    "Is tuck shop money limited to $20?",
+    "I need the receipt for my tax return, please.",
+    "Boys and girls are separated at night, right? And what are the fees?",
+  ]) {
+    assert.deepEqual(scanForSensitiveContent(text).kinds, [], text);
+  }
+});
+
+test("a money-trouble email gets a holding reply, sorted as billing", async () => {
+  const analysis = await analyzeAndDraftEmail({
+    originalEmail: "I lost my job in November and we can't afford the fee for Ava.",
+    senderName: "Jo",
+    knowledgeBase: [],
+    contacts: { billing_contact: "office@camp.ca" },
+  });
+  assert.deepEqual(analysis.sensitive, ["hardship"]);
+  assert.equal(analysis.category, "billing");
+  assert.match(analysis.summary, /financial details.*Not sent to the AI/);
+  assert.match(analysis.draft, /Payments: office@camp\.ca/);
+  assert.doesNotMatch(analysis.draft, /job|afford|Ava/);
+});

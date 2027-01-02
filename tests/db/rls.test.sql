@@ -14,8 +14,9 @@ insert into auth.users (id, email, raw_user_meta_data) values
 insert into public.camp_invites (camp_id, email, role)
 select camp_id, 'staff-a@example.com', 'staff' from public.profiles
 where id = 'aaaaaaaa-0000-0000-0000-000000000001';
-insert into auth.users (id, email) values
-  ('aaaaaaaa-0000-0000-0000-000000000002', 'staff-a@example.com');
+insert into auth.users (id, email, raw_user_meta_data)
+select 'aaaaaaaa-0000-0000-0000-000000000002', email, jsonb_build_object('invite_token', token)
+from public.camp_invites where email = 'staff-a@example.com';
 
 -- One camper in camp B that camp A must never see.
 insert into public.campers (camp_id, first_name, last_name)

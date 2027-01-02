@@ -140,7 +140,15 @@ function newId(table: string): string {
 const COLUMN_DEFAULTS: Record<string, DemoRow> = {
   camps: { name: "My Camp", registration_portal_url: null },
   profiles: { role: "director", full_name: null, camp_id: null, inbox_access: false },
-  camp_invites: { role: "staff", accepted_at: null, invited_by: null },
+  camp_invites: {
+    role: "staff",
+    accepted_at: null,
+    invited_by: null,
+    // A new one for each invite.
+    get token() {
+      return crypto.randomUUID();
+    },
+  },
   tasks: {
     description: null,
     due_date: null,

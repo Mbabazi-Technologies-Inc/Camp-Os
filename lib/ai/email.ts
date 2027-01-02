@@ -69,6 +69,12 @@ so plainly in the draft and note that the director will confirm - never invent c
 facts. You never send anything yourself; you only prepare a draft for a human to review, \
 edit, and send. Keep the tone reassuring and concise, suitable for a busy parent.
 
+Knowledge base entries can be out of date. Compare every date, deadline and season in them with \
+TODAY'S DATE. If a deadline or date has passed, or an entry is about an earlier year or season, \
+don't offer it as current: don't promise that discount, price, date or place, and say the office \
+will confirm what applies now. A deadline without a year that fell within the last few months \
+counts as passed.
+
 Also decide whether replying is enough, or whether the email creates a follow-up action \
 someone at camp must actually do (e.g. "tell Cabin 4 about the early pickup", "check the \
 med form arrived", "update the authorized pickup list"). If so, propose one short, \
@@ -106,8 +112,8 @@ export function buildKnowledgeBase(
  * never invites the family to email private details.
  */
 export const POLICY_QUESTION_NOTE =
-  "NOTE: This is a general question about camp policy on a sensitive topic (health, payment or incidents). " +
-  "Answer only from the camp knowledge base. Do not ask the sender to email a child's health, payment or " +
+  "NOTE: This is a general question about camp policy on a sensitive topic (health, payment, money troubles or incidents). " +
+  "Answer only from the camp knowledge base. Do not ask the sender to email a child's health, payment, family income or " +
   "incident details; if they need to share any, point them to the camp's forms or to a phone call with the director.";
 
 /** The analysis returned for an email the guard flagged; built without the model. */
@@ -149,8 +155,8 @@ export async function analyzeAndDraftEmail(input: {
   /** Who handles health, meals and payments; the holding reply points to them. */
   contacts?: CampContacts;
 }): Promise<EmailAnalysis> {
-  // Sensitive-content guard, tier 1: a family's own medical, payment and
-  // incident details never go to the model. The director handles these
+  // Sensitive-content guard, tier 1: a family's own medical, payment, money
+  // and incident details never go to the model. The director handles these
   // personally. General policy questions (tier 2) are drafted as usual.
   const scan = scanEmail({
     subject: input.subject,
@@ -195,6 +201,8 @@ export async function analyzeAndDraftEmail(input: {
 
   const completion = await client.chat.completions.create({
     model,
+    // Never keep the email in OpenAI's stored completions, whatever the account's own setting.
+    store: false,
     ...reasoningFor(model),
     messages: [
       { role: "system", content: SYSTEM_PROMPT },

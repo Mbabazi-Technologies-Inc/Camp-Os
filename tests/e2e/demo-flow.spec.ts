@@ -32,13 +32,43 @@ test("demo: paste an email, get a draft, approve it", async ({ page }) => {
 
   // One tap copies the reply, adds the follow-up task and opens the next email.
   await approve.click();
-  await expect(page.getByRole("status").filter({ hasText: "Copied. Paste it into your email. Task added." })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Task added." })).toBeVisible();
   await expect(page).not.toHaveURL(own);
-  await expect(page).toHaveURL(/\/email-assistant\/[^/?]+$/);
+  // The next email is open, so the page says whose reply was copied. The
+  // address holds only an id: names and addresses would end up in server logs.
+  await expect(page.getByRole("status").filter({ hasText: "Paste it into your reply to Jordan Parker, jordan@example.com" })).toBeVisible();
+  expect(page.url()).toContain(`copied=${own.split("/").pop()}`);
+  expect(decodeURIComponent(page.url())).not.toMatch(/jordan/i);
   // Windows line endings aside, what's on the clipboard is the reply.
   expect((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r/g, "")).toBe(reply);
   await page.goto(own);
   await expect(page.getByRole("heading", { name: "Your reply" })).toBeVisible();
+});
+
+test("demo: a copied reply names its family while another family's email is open", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Open the demo" }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+  for (const [name, address] of [["Priya First", "priya@example.com"], ["Omar Second", "omar@example.com"]]) {
+    await page.goto("/email-assistant/new");
+    await page.locator("#sender_name").fill(name);
+    await page.locator('[name="sender_email"]').fill(address);
+    await page.locator('[name="original_email"]').fill("What should we pack for camp?");
+    await page.getByRole("button", { name: "Write a reply" }).click();
+    // While checking, both the name and the address are on screen.
+    await expect(page.getByText(`${name}, ${address}`).first()).toBeVisible();
+  }
+
+  // Omar's email is newest, so Priya's comes up next.
+  await page.getByRole("button", { name: "Looks good, copy" }).click();
+  await expect(page.getByText("Priya First, priya@example.com").first()).toBeVisible();
+  const copied = page.getByRole("status").filter({ hasText: "Copied." });
+  await expect(copied).toHaveText("Copied. Paste it into your reply to Omar Second, omar@example.com");
+
+  // Moving on without copying clears it.
+  await page.getByRole("link", { name: /^Skip/ }).filter({ visible: true }).click();
+  await expect(page.getByText("Priya First, priya@example.com")).toHaveCount(0);
+  await expect(copied).toHaveCount(0);
 });
 
 test("demo: Start over puts the sample camp back", async ({ page }) => {

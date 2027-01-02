@@ -11,6 +11,8 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { isPersonalEmail } from "@/lib/email-heading";
 import { EmailRow } from "@/components/email/EmailRow";
+import { CopiedNotice } from "@/components/email/CopiedNotice";
+import { copiedMessage } from "@/lib/email-sender";
 
 export const metadata: Metadata = { title: "Inbox" };
 
@@ -19,9 +21,9 @@ export const dynamic = "force-dynamic";
 export default async function EmailAssistantPage({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; error?: string; show?: string }>;
+  searchParams: Promise<{ notice?: string; error?: string; show?: string; copied?: string }>;
 }) {
-  const { notice, error, show } = await searchParams;
+  const { notice, error, show, copied } = await searchParams;
   const { supabase, campId } = await requireInbox();
 
   const [{ data: pending }, { data: history }, { data: gmailAccount }] = await Promise.all([
@@ -39,6 +41,7 @@ export default async function EmailAssistantPage({
   const privateCount = all.filter(isPersonalEmail).length;
   const onlyPrivate = show === "private";
   const waiting = onlyPrivate ? all.filter(isPersonalEmail) : all;
+  const copiedDraft = copied ? (history ?? []).find((d) => d.id === copied) : undefined;
   const done = onlyPrivate ? (history ?? []).filter(isPersonalEmail) : (history ?? []);
 
   return (
@@ -56,6 +59,7 @@ export default async function EmailAssistantPage({
         }
       />
 
+      <CopiedNotice message={copiedDraft ? copiedMessage(copiedDraft) : null} />
       {notice && <p role="status" className="mb-5 rounded-2xl bg-surface px-4 py-3 font-medium">{notice}</p>}
       {error && <p role="alert" className="mb-5 rounded-2xl bg-danger-soft px-4 py-3 font-medium text-danger">{error}</p>}
 

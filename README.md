@@ -25,7 +25,7 @@ CampFlow camp-office app.
 ## Features
 
 - **Camp workspaces**: each camp is a shared workspace. Directors invite staff by email;
-  invitees join the camp automatically when they sign up.
+  the director sends each person their invite link, and they join when they sign up with it.
 - **Dashboard**: time-of-day greeting, a "can't wait" briefing item, open counts,
   a quick-add task bar, and today's priorities. New camps get a setup checklist.
 - **Email assistant**: paste an email (or sync Gmail) and the AI categorizes it by type

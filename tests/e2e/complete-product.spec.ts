@@ -65,7 +65,7 @@ test("approving a reply shows up on the board page and in the spreadsheet", asyn
   await page.goto("/email-assistant/demo-email-1");
   await page.getByRole("textbox", { name: /reply for you to check/ }).fill("Hi Jordan, 3pm on Friday is fine. See you then.");
   await page.getByRole("button", { name: /Looks good/ }).click();
-  await expect(page).not.toHaveURL(/demo-email-1/);
+  await expect(page).not.toHaveURL(/\/demo-email-1(\?|$)/);
   await page.goto("/email-assistant/demo-email-1");
   await expect(page.getByText(/^Approved by /)).toBeVisible();
 

@@ -6,6 +6,8 @@ import { isCalendarConfigured } from "@/lib/calendar";
 import { formatRelativeTime } from "@/lib/dates";
 import { isInboundConfigured, isSupabaseConfigured } from "@/lib/env";
 import { isGmailConfigured } from "@/lib/gmail";
+import { invitePath } from "@/lib/invite";
+import { appOrigin } from "@/lib/origin";
 import { brand } from "@/lib/brand";
 import {
   clearForwardingLink,
@@ -63,6 +65,7 @@ export default async function SettingsPage({
   ]);
 
   const isDirector = role === "director";
+  const origin = await appOrigin();
   const demo = !isSupabaseConfigured();
   const inboundDomain = isInboundConfigured() ? process.env.INBOUND_DOMAIN : demo ? "inbox.example" : null;
   const forwardTo = inboundDomain && camp?.inbound_address ? `${camp.inbound_address}@${inboundDomain}` : null;
@@ -210,7 +213,7 @@ export default async function SettingsPage({
 
         <SectionCard
           title="Private emails"
-          description="Emails with a family's health, payment or incident details are never sent to the AI. You can also have their text removed once they're dealt with."
+          description="Emails with a family's health, payment, money-trouble or incident details are never sent to the AI. You can also have their text removed once they're dealt with."
         >
           <form action={updateRetention} className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="flex-1">
@@ -265,19 +268,20 @@ export default async function SettingsPage({
                 </span>
               </li>
             ))}
-            {(invites ?? []).map((invite) => (
-              <li key={invite.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <span className="min-w-0 [overflow-wrap:anywhere]">
-                  <span className="font-semibold">{invite.email}</span>
-                  <span className="block text-muted">Invited {formatRelativeTime(invite.created_at)}, hasn&apos;t joined yet</span>
-                </span>
-                {isDirector && (
+            {isDirector && (invites ?? []).map((invite) => (
+              <li key={invite.id} className="space-y-3 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                    <span className="font-semibold">{invite.email}</span>
+                    <span className="block text-muted">Invited {formatRelativeTime(invite.created_at)}, hasn&apos;t joined yet</span>
+                  </span>
                   <form action={revokeInvite.bind(null, invite.id)}>
                     <ConfirmButton size="md" confirmMessage={`Cancel the invite for ${invite.email}?`} variant="ghost" className="text-danger">
                       Cancel invite
                     </ConfirmButton>
                   </form>
-                )}
+                </div>
+                <CopyText value={origin + invitePath(invite.token)} label="Copy invite link" />
               </li>
             ))}
           </ul>
@@ -290,7 +294,7 @@ export default async function SettingsPage({
                 </div>
                 <SubmitButton pendingText="Inviting...">Invite</SubmitButton>
               </div>
-              <p className="mt-2 text-muted">Then tell them to create an account with that address. They&apos;ll join your camp as staff. Add them under Staff with the same email, so tasks and messages reach them.</p>
+              <p className="mt-2 text-muted">You&apos;ll get a link to send them yourself. It only works with that address, and they&apos;ll join your camp as staff. Add them under Staff with the same email, so tasks and messages reach them.</p>
             </form>
           )}
         </SectionCard>

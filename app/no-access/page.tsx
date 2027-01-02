@@ -23,7 +23,8 @@ export default async function NoAccessPage() {
         </form>
       }
     >
-      Your access may have ended. If you still work there, ask a camp director to update your staff record or invite you again.
+      If you were invited, open the invite link your camp director gave you. If your access has ended and you still work there, ask
+      them to update your staff record or invite you again.
     </Problem>
   );
 }

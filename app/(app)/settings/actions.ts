@@ -10,7 +10,6 @@ import { revokeGoogleAccess } from "@/lib/google-tokens";
 import { getStripe } from "@/lib/stripe/client";
 import { createAdminClient, createServerStore } from "@/lib/supabase/admin";
 import { field } from "@/lib/form";
-import { brand } from "@/lib/brand";
 import { parsePortalUrl } from "@/lib/registration-portal";
 
 function fail(message: string): never {
@@ -98,7 +97,7 @@ export async function inviteMember(formData: FormData) {
   redirect(
     "/settings?notice=" +
       encodeURIComponent(
-        `Invite created. When ${email} signs up for ${brand.name} with that email, they'll join your camp automatically.`
+        `Invite created. Copy the link beside ${email} and send it to them. Only that link, used with that email, lets them in.`
       )
   );
 }

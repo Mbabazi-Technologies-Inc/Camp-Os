@@ -250,6 +250,7 @@ export function buildSeed(): Record<string, DemoRow[]> {
         email: "office@samplepines.example",
         role: "staff",
         invited_by: DEMO_USER_ID,
+        token: "00000000-0000-4000-8000-000000000001",
         accepted_at: null,
         created_at: isoTime(-60 * 30),
       },
